@@ -1,0 +1,518 @@
+<script lang="ts">
+  import { GAME_BY_ID, GAMES } from '../core/games';
+  import { getLocalDateString } from '../core/rng';
+  import type { GameFamily, GameId, GameSave } from '../core/types';
+
+  interface Props {
+    saves: Partial<Record<GameId, GameSave>>;
+    favorites: GameId[];
+    onSelectGame: (gameId: GameId) => void;
+    onPlayDaily: (gameId: GameId) => void;
+    onToggleFavorite: (gameId: GameId) => void;
+    onOpenStats: () => void;
+    onOpenSettings: () => void;
+  }
+
+  let {
+    saves,
+    favorites,
+    onSelectGame,
+    onPlayDaily,
+    onToggleFavorite,
+    onOpenStats,
+    onOpenSettings
+  }: Props = $props();
+
+  let filter = $state<'all' | GameFamily>('all');
+
+  let favSet = $derived(new Set(favorites));
+  let favGames = $derived(GAMES.filter((g) => favSet.has(g.id)));
+  let arcade = $derived(GAMES.filter((g) => g.family === 'arcade'));
+  let boards = $derived(GAMES.filter((g) => g.family === 'board'));
+  let solitaires = $derived(GAMES.filter((g) => g.family === 'solitaire'));
+  let puzzles = $derived(GAMES.filter((g) => g.family === 'puzzle'));
+  let today = $derived(getLocalDateString());
+
+  let mostRecentActive = $derived.by(() => {
+    const active = Object.values(saves).filter(
+      (s): s is GameSave =>
+        Boolean(
+          s &&
+            GAME_BY_ID[s.gameId]?.family !== 'arcade' &&
+            GAME_BY_ID[s.gameId]?.family !== 'board' &&
+            s.status === 'playing' &&
+            s.moveIndex > 0
+        )
+    );
+    if (active.length === 0) return null;
+    active.sort((a, b) => b.updatedAt - a.updatedAt);
+    return active[0];
+  });
+
+  function getActiveSave(gameId: GameId): GameSave | null {
+    const s = saves[gameId];
+    return s && s.status === 'playing' && s.moveIndex > 0 ? s : null;
+  }
+
+  function playRandom() {
+    const pick = GAMES[Math.floor(Math.random() * GAMES.length)];
+    onSelectGame(pick.id);
+  }
+</script>
+
+<div class="home-screen">
+  <header class="home-header">
+    <div>
+      <h1>Pocket Arcade</h1>
+      <p class="subtitle">{GAMES.length} Offline Games · Zero Network · {today}</p>
+    </div>
+    <div class="header-actions">
+      <button class="hdr-btn" onclick={playRandom} aria-label="Random game" title="Surprise me">🎲</button>
+      <button class="hdr-btn" onclick={onOpenStats} aria-label="Stats">📊</button>
+      <button class="hdr-btn" onclick={onOpenSettings} aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div class="filter-bar" role="tablist">
+    <button class={['f-pill', filter === 'all' && 'active']} onclick={() => (filter = 'all')}>
+      All ({GAMES.length})
+    </button>
+    <button class={['f-pill', 'arcade', filter === 'arcade' && 'active']} onclick={() => (filter = 'arcade')}>
+      Arcade ({arcade.length})
+    </button>
+    <button class={['f-pill', 'board', filter === 'board' && 'active']} onclick={() => (filter = 'board')}>
+      Board ({boards.length})
+    </button>
+    <button class={['f-pill', 'solitaire', filter === 'solitaire' && 'active']} onclick={() => (filter = 'solitaire')}>
+      Solitaire ({solitaires.length})
+    </button>
+    <button class={['f-pill', 'puzzle', filter === 'puzzle' && 'active']} onclick={() => (filter = 'puzzle')}>
+      Puzzles ({puzzles.length})
+    </button>
+  </div>
+
+  <main class="home-scroll">
+    {#if mostRecentActive && filter === 'all'}
+      {@const meta = GAME_BY_ID[mostRecentActive.gameId]}
+      <button class="continue-hero" onclick={() => onSelectGame(mostRecentActive.gameId)}>
+        <div class="hero-left">
+          <span class="hero-icon">{meta.icon}</span>
+          <div>
+            <div class="hero-eyebrow">Continue Playing</div>
+            <div class="hero-title">{meta.name}</div>
+            <div class="hero-meta">
+              {mostRecentActive.moveIndex} moves · Seed #{mostRecentActive.seed}
+            </div>
+          </div>
+        </div>
+        <span class="hero-arrow">→</span>
+      </button>
+    {/if}
+
+    {#if favGames.length > 0 && filter === 'all'}
+      <section class="group">
+        <h2 class="h-fav">★ Pinned Favorites</h2>
+        <div class="game-grid">
+          {#each favGames as game (game.id)}
+            <div class={['game-card', `fam-${game.family}`]}>
+              <button class="card-main" onclick={() => onSelectGame(game.id)}>
+                <div class="card-top">
+                  <span class={['icon-badge', game.family]}>{game.icon}</span>
+                  <span
+                    class="star-btn starred"
+                    role="button"
+                    tabindex="0"
+                    onclick={(e) => { e.stopPropagation(); onToggleFavorite(game.id); }}
+                    onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onToggleFavorite(game.id); } }}
+                    aria-label="Unpin favorite"
+                  >★</span>
+                </div>
+                <div class="game-name">{game.name}</div>
+                <div class="game-tag">{game.tagline}</div>
+              </button>
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+
+    {#if filter === 'all' || filter === 'arcade'}
+      <section class="group">
+        <h2 class="h-arcade">⚡ Offline Arcade</h2>
+        <div class="game-grid">
+          {#each arcade as game (game.id)}
+            <div class="game-card fam-arcade">
+              <button class="card-main" onclick={() => onSelectGame(game.id)}>
+                <div class="card-top">
+                  <span class="icon-badge arcade">{game.icon}</span>
+                  <span
+                    class={['star-btn', favSet.has(game.id) && 'starred']}
+                    role="button"
+                    tabindex="0"
+                    onclick={(e) => { e.stopPropagation(); onToggleFavorite(game.id); }}
+                    onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onToggleFavorite(game.id); } }}
+                    aria-label="Toggle favorite"
+                  >{favSet.has(game.id) ? '★' : '☆'}</span>
+                </div>
+                <div class="game-name">{game.name}</div>
+                <div class="game-tag">{game.tagline}</div>
+              </button>
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+
+    {#if filter === 'all' || filter === 'board'}
+      <section class="group">
+        <h2 class="h-board">♟ Board Games (AI & 2P)</h2>
+        <div class="game-grid">
+          {#each boards as game (game.id)}
+            <div class="game-card fam-board">
+              <button class="card-main" onclick={() => onSelectGame(game.id)}>
+                <div class="card-top">
+                  <span class="icon-badge board">{game.icon}</span>
+                  <span
+                    class={['star-btn', favSet.has(game.id) && 'starred']}
+                    role="button"
+                    tabindex="0"
+                    onclick={(e) => { e.stopPropagation(); onToggleFavorite(game.id); }}
+                    onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onToggleFavorite(game.id); } }}
+                    aria-label="Toggle favorite"
+                  >{favSet.has(game.id) ? '★' : '☆'}</span>
+                </div>
+                <div class="game-name">{game.name}</div>
+                <div class="game-tag">{game.tagline}</div>
+              </button>
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+
+    {#if filter === 'all' || filter === 'solitaire'}
+      <section class="group">
+        <h2 class="h-solitaire">♠ Solitaire</h2>
+        <div class="game-grid">
+          {#each solitaires as game (game.id)}
+            {@const activeSave = getActiveSave(game.id)}
+            <div class={['game-card', 'fam-solitaire', activeSave && 'active']}>
+              <button class="card-main" onclick={() => onSelectGame(game.id)}>
+                <div class="card-top">
+                  <span class="icon-badge solitaire">{game.icon}</span>
+                  <div class="card-top-r">
+                    {#if activeSave}
+                      <span class="badge">{activeSave.moveIndex}m</span>
+                    {/if}
+                    <span
+                      class={['star-btn', favSet.has(game.id) && 'starred']}
+                      role="button"
+                      tabindex="0"
+                      onclick={(e) => { e.stopPropagation(); onToggleFavorite(game.id); }}
+                      onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onToggleFavorite(game.id); } }}
+                      aria-label="Toggle favorite"
+                    >{favSet.has(game.id) ? '★' : '☆'}</span>
+                  </div>
+                </div>
+                <div class="game-name">{game.name}</div>
+                <div class="game-tag">{game.tagline}</div>
+              </button>
+              <button
+                class="daily-chip"
+                onclick={() => onPlayDaily(game.id)}
+                title="Play today's daily deal"
+              >
+                Daily ✦
+              </button>
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+
+    {#if filter === 'all' || filter === 'puzzle'}
+      <section class="group">
+        <h2 class="h-puzzle">▦ Grid & Brain Puzzles</h2>
+        <div class="game-grid">
+          {#each puzzles as game (game.id)}
+            {@const activeSave = getActiveSave(game.id)}
+            <div class={['game-card', 'fam-puzzle', activeSave && 'active']}>
+              <button class="card-main" onclick={() => onSelectGame(game.id)}>
+                <div class="card-top">
+                  <span class="icon-badge puzzle">{game.icon}</span>
+                  <div class="card-top-r">
+                    {#if activeSave}
+                      <span class="badge">{activeSave.moveIndex}m</span>
+                    {/if}
+                    <span
+                      class={['star-btn', favSet.has(game.id) && 'starred']}
+                      role="button"
+                      tabindex="0"
+                      onclick={(e) => { e.stopPropagation(); onToggleFavorite(game.id); }}
+                      onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onToggleFavorite(game.id); } }}
+                      aria-label="Toggle favorite"
+                    >{favSet.has(game.id) ? '★' : '☆'}</span>
+                  </div>
+                </div>
+                <div class="game-name">{game.name}</div>
+                <div class="game-tag">{game.tagline}</div>
+              </button>
+              <button
+                class="daily-chip"
+                onclick={() => onPlayDaily(game.id)}
+                title="Play today's daily puzzle"
+              >
+                Daily ✦
+              </button>
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+  </main>
+</div>
+
+<style>
+  .home-screen {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding-top: var(--safe-top);
+    background:
+      radial-gradient(ellipse at 15% 0%, rgba(236, 72, 153, 0.12), transparent 45%),
+      radial-gradient(ellipse at 85% 5%, rgba(56, 189, 248, 0.12), transparent 45%),
+      var(--bg);
+  }
+
+  .home-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px 10px;
+    flex-shrink: 0;
+  }
+
+  .home-header h1 {
+    margin: 0;
+    font-size: 23px;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+  }
+
+  .subtitle {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .hdr-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-size: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 90ms ease;
+  }
+
+  .hdr-btn:active {
+    transform: scale(0.92);
+  }
+
+  .filter-bar {
+    display: flex;
+    gap: 6px;
+    padding: 4px 14px 10px;
+    overflow-x: auto;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .f-pill {
+    padding: 6px 11px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .f-pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+
+  .f-pill.arcade.active { background: var(--arcade-accent); border-color: var(--arcade-accent); }
+  .f-pill.board.active { background: var(--board-accent); border-color: var(--board-accent); color: #0f172a; }
+  .f-pill.solitaire.active { background: var(--solitaire-accent); border-color: var(--solitaire-accent); }
+  .f-pill.puzzle.active { background: var(--puzzle-accent); border-color: var(--puzzle-accent); color: #041018; }
+
+  .home-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 14px calc(24px + var(--safe-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .continue-hero {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(16, 185, 129, 0.1));
+    border: 1px solid rgba(59, 130, 246, 0.55);
+    text-align: left;
+  }
+
+  .hero-left { display: flex; align-items: center; gap: 14px; }
+  .hero-icon { font-size: 28px; line-height: 1; }
+  .hero-eyebrow { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); }
+  .hero-title { font-size: 18px; font-weight: 800; line-height: 1.2; }
+  .hero-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .hero-arrow { font-size: 22px; font-weight: 700; color: var(--accent); }
+
+  .group h2 {
+    margin: 0 0 10px 2px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 800;
+  }
+
+  .h-fav { color: #facc15; }
+  .h-arcade { color: var(--arcade-accent); }
+  .h-board { color: var(--board-accent); }
+  .h-solitaire { color: var(--solitaire-accent); }
+  .h-puzzle { color: var(--puzzle-accent); }
+
+  .game-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  @media (min-width: 640px) {
+    .game-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  .game-card {
+    background: linear-gradient(165deg, var(--surface-2) 0%, var(--surface) 100%);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+    transition: transform 100ms ease;
+  }
+
+  .game-card.fam-arcade {
+    border-color: rgba(236, 72, 153, 0.35);
+    background: linear-gradient(165deg, rgba(236, 72, 153, 0.14) 0%, var(--surface) 75%);
+  }
+
+  .game-card.fam-board {
+    border-color: rgba(245, 158, 11, 0.35);
+    background: linear-gradient(165deg, rgba(245, 158, 11, 0.12) 0%, var(--surface) 75%);
+  }
+
+  .game-card.fam-solitaire { border-color: rgba(16, 185, 129, 0.28); }
+  .game-card.fam-puzzle { border-color: rgba(56, 189, 248, 0.28); }
+
+  .game-card.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-soft);
+  }
+
+  .game-card:active { transform: scale(0.975); }
+
+  .card-main {
+    padding: 12px 12px 10px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex: 1;
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .card-top-r {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .icon-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    font-weight: 800;
+  }
+
+  .icon-badge.arcade { background: rgba(236, 72, 153, 0.2); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.35); }
+  .icon-badge.board { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+  .icon-badge.solitaire { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+  .icon-badge.puzzle { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+
+  .star-btn {
+    font-size: 18px;
+    line-height: 1;
+    color: var(--text-muted);
+    padding: 2px 4px;
+    opacity: 0.65;
+  }
+
+  .star-btn.starred {
+    color: #facc15;
+    opacity: 1;
+  }
+
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .game-name { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+  .game-tag { font-size: 12px; color: var(--text-muted); line-height: 1.3; }
+
+  .daily-chip {
+    border-top: 1px solid var(--border);
+    padding: 7px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-align: right;
+    background: rgba(255, 255, 255, 0.02);
+  }
+</style>
