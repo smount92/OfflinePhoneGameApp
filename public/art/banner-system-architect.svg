@@ -1,0 +1,264 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#050b16"/>
+      <stop offset="50%" stop-color="#0a162b"/>
+      <stop offset="100%" stop-color="#061020"/>
+    </linearGradient>
+
+    <radialGradient id="ambientCyan" cx="35%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="ambientPurple" cx="72%" cy="32%" r="45%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="ambientAmber" cx="75%" cy="74%" r="40%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#38bdf8" stroke-opacity="0.09" stroke-width="1"/>
+      <circle cx="0" cy="0" r="1.2" fill="#38bdf8" fill-opacity="0.25"/>
+    </pattern>
+
+    <linearGradient id="wireCyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.5"/>
+    </linearGradient>
+
+    <linearGradient id="wireAmber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.85"/>
+    </linearGradient>
+
+    <linearGradient id="wireRed" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#fb7185" stop-opacity="0.35"/>
+    </linearGradient>
+
+    <linearGradient id="nodeFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#13233e"/>
+      <stop offset="100%" stop-color="#0b1528"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Blueprint Background -->
+  <rect width="640" height="400" fill="url(#bg)"/>
+  <rect width="640" height="400" fill="url(#grid)"/>
+  <rect width="640" height="400" fill="url(#ambientCyan)"/>
+  <rect width="640" height="400" fill="url(#ambientPurple)"/>
+  <rect width="640" height="400" fill="url(#ambientAmber)"/>
+
+  <!-- Blueprint Corner Brackets -->
+  <g stroke="#38bdf8" stroke-opacity="0.35" stroke-width="2" fill="none">
+    <path d="M 18 42 L 18 18 L 42 18"/>
+    <path d="M 598 18 L 622 18 L 622 42"/>
+    <path d="M 18 358 L 18 382 L 42 382"/>
+    <path d="M 598 382 L 622 382 L 622 358"/>
+  </g>
+
+  <!-- Curved Bezier Network Wires -->
+  <g fill="none" stroke-linecap="round">
+    <!-- Ingress (84,200) -> WAF (196,200) -->
+    <path d="M 84 200 C 128 200, 152 200, 196 200" stroke="url(#wireCyan)" stroke-width="4" opacity="0.45"/>
+    <path d="M 84 200 C 128 200, 152 200, 196 200" stroke="#7dd3fc" stroke-width="1.8" stroke-dasharray="8 7"/>
+
+    <!-- Hostile DDoS branch curving into WAF shield -->
+    <path d="M 84 185 C 128 150, 154 162, 186 184" stroke="url(#wireRed)" stroke-width="3" opacity="0.65"/>
+    <path d="M 84 215 C 128 250, 154 238, 186 216" stroke="url(#wireRed)" stroke-width="2.5" opacity="0.5"/>
+
+    <!-- WAF (196,200) -> CDN (316,104) & LB (316,246) -->
+    <path d="M 196 200 C 248 200, 260 104, 316 104" stroke="url(#wireCyan)" stroke-width="3.5" opacity="0.5"/>
+    <path d="M 196 200 C 248 200, 260 104, 316 104" stroke="#67e8f9" stroke-width="1.5" stroke-dasharray="7 6"/>
+
+    <path d="M 196 200 C 248 200, 260 246, 316 246" stroke="url(#wireCyan)" stroke-width="4" opacity="0.55"/>
+    <path d="M 196 200 C 248 200, 260 246, 316 246" stroke="#818cf8" stroke-width="1.6" stroke-dasharray="7 6"/>
+
+    <!-- CDN (316,104) -> Redis Cache (444,104) -->
+    <path d="M 316 104 C 368 104, 392 104, 444 104" stroke="#22d3ee" stroke-width="3" opacity="0.45"/>
+    <path d="M 316 104 C 368 104, 392 104, 444 104" stroke="#a5f3fc" stroke-width="1.4" stroke-dasharray="6 6"/>
+
+    <!-- LB (316,246) -> App1 (444,196) & Queue (444,300) -->
+    <path d="M 316 246 C 370 246, 388 196, 444 196" stroke="#34d399" stroke-width="3.5" opacity="0.5"/>
+    <path d="M 316 246 C 370 246, 388 196, 444 196" stroke="#6ee7b7" stroke-width="1.5" stroke-dasharray="6 6"/>
+
+    <path d="M 316 246 C 370 246, 388 300, 444 300" stroke="url(#wireAmber)" stroke-width="3.5" opacity="0.55"/>
+    <path d="M 316 246 C 370 246, 388 300, 444 300" stroke="#fde68a" stroke-width="1.5" stroke-dasharray="6 6"/>
+
+    <!-- Redis (444,104) & App1 (444,196) & Queue (444,300) -> SQL DBs (558,150) & (558,274) -->
+    <path d="M 444 104 C 496 104, 508 150, 558 150" stroke="#c084fc" stroke-width="3" opacity="0.45"/>
+    <path d="M 444 196 C 494 196, 508 150, 558 150" stroke="#38bdf8" stroke-width="3.2" opacity="0.5"/>
+    <path d="M 444 196 C 494 196, 508 274, 558 274" stroke="#fbbf24" stroke-width="3" opacity="0.48"/>
+    <path d="M 444 300 C 494 300, 508 274, 558 274" stroke="#fbbf24" stroke-width="3.6" opacity="0.55"/>
+  </g>
+
+  <!-- Live Glowing Packets (Cyan GET, Amber POST, Red DDoS) -->
+  <g filter="url(#glow)">
+    <!-- Red DDoS Packets approaching WAF -->
+    <circle cx="122" cy="166" r="5" fill="#f43f5e"/>
+    <circle cx="122" cy="166" r="2.2" fill="#ffffff"/>
+    <circle cx="156" cy="171" r="4.5" fill="#f43f5e"/>
+    <circle cx="156" cy="171" r="2" fill="#ffffff"/>
+    <circle cx="136" cy="234" r="4.5" fill="#f43f5e"/>
+    <circle cx="136" cy="234" r="2" fill="#ffffff"/>
+
+    <!-- Cyan GET Packets -->
+    <circle cx="144" cy="200" r="5" fill="#22d3ee"/>
+    <circle cx="144" cy="200" r="2.2" fill="#ffffff"/>
+    <circle cx="256" cy="152" r="5" fill="#22d3ee"/>
+    <circle cx="256" cy="152" r="2.2" fill="#ffffff"/>
+    <circle cx="282" cy="118" r="4.5" fill="#22d3ee"/>
+    <circle cx="282" cy="118" r="2" fill="#ffffff"/>
+    <circle cx="382" cy="104" r="5" fill="#22d3ee"/>
+    <circle cx="382" cy="104" r="2.2" fill="#ffffff"/>
+    <circle cx="382" cy="221" r="4.5" fill="#22d3ee"/>
+    <circle cx="382" cy="221" r="2" fill="#ffffff"/>
+    <circle cx="504" cy="126" r="4.5" fill="#22d3ee"/>
+    <circle cx="504" cy="126" r="2" fill="#ffffff"/>
+    <circle cx="500" cy="174" r="4.5" fill="#22d3ee"/>
+    <circle cx="500" cy="174" r="2" fill="#ffffff"/>
+
+    <!-- Amber POST Packets -->
+    <circle cx="258" cy="224" r="5" fill="#fbbf24"/>
+    <circle cx="258" cy="224" r="2.2" fill="#ffffff"/>
+    <circle cx="378" cy="272" r="5" fill="#fbbf24"/>
+    <circle cx="378" cy="272" r="2.2" fill="#ffffff"/>
+    <circle cx="406" cy="291" r="4.5" fill="#fbbf24"/>
+    <circle cx="406" cy="291" r="2" fill="#ffffff"/>
+    <circle cx="502" cy="288" r="5" fill="#fbbf24"/>
+    <circle cx="502" cy="288" r="2.2" fill="#ffffff"/>
+    <circle cx="506" cy="236" r="4.5" fill="#fbbf24"/>
+    <circle cx="506" cy="236" r="2" fill="#ffffff"/>
+  </g>
+
+  <!-- WAF DDoS Block Ripples -->
+  <g fill="none" stroke="#38bdf8" filter="url(#softGlow)">
+    <circle cx="196" cy="200" r="42" stroke-width="1.5" stroke-opacity="0.45" stroke-dasharray="6 5"/>
+    <circle cx="196" cy="200" r="50" stroke-width="1" stroke-opacity="0.22"/>
+  </g>
+
+  <!-- NODE 1: Internet Ingress (84, 200) -->
+  <g transform="translate(84,200)">
+    <circle r="32" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="32" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="165 40" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Globe icon -->
+    <circle r="13" fill="none" stroke="#38bdf8" stroke-width="2"/>
+    <ellipse rx="6" ry="13" fill="none" stroke="#38bdf8" stroke-width="1.6"/>
+    <line x1="-13" y1="0" x2="13" y2="0" stroke="#38bdf8" stroke-width="1.6"/>
+    <line x1="-11" y1="-6" x2="11" y2="-6" stroke="#38bdf8" stroke-width="1.2"/>
+    <line x1="-11" y1="6" x2="11" y2="6" stroke="#38bdf8" stroke-width="1.2"/>
+  </g>
+
+  <!-- NODE 2: Firewall / WAF (196, 200) -->
+  <g transform="translate(196,200)">
+    <circle r="32" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="32" fill="none" stroke="#f43f5e" stroke-width="4" stroke-dasharray="140 65" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Shield icon -->
+    <path d="M 0 -14 L 12 -9 L 12 2 C 12 10 6 14 0 16 C -6 14 -12 10 -12 2 L -12 -9 Z" fill="#f43f5e" fill-opacity="0.22" stroke="#fb7185" stroke-width="2.2"/>
+    <path d="M -5 1 L -1 5 L 6 -4" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- NODE 3: CDN Edge (316, 104) -->
+  <g transform="translate(316,104)">
+    <circle r="30" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="30" fill="none" stroke="#10b981" stroke-width="4" stroke-dasharray="120 75" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Edge network nodes icon -->
+    <circle cx="0" cy="0" r="5" fill="#22d3ee"/>
+    <circle cx="-11" cy="-8" r="3" fill="#67e8f9"/>
+    <circle cx="11" cy="-8" r="3" fill="#67e8f9"/>
+    <circle cx="-11" cy="9" r="3" fill="#67e8f9"/>
+    <circle cx="11" cy="9" r="3" fill="#67e8f9"/>
+    <path d="M 0 0 L -11 -8 M 0 0 L 11 -8 M 0 0 L -11 9 M 0 0 L 11 9" stroke="#22d3ee" stroke-width="1.6"/>
+  </g>
+
+  <!-- NODE 4: Load Balancer (316, 246) -->
+  <g transform="translate(316,246)">
+    <circle r="32" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="32" fill="none" stroke="#f59e0b" stroke-width="4" stroke-dasharray="155 50" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Split arrows icon -->
+    <path d="M -13 0 L -3 0 L 6 -9 L 13 -9 M -3 0 L 6 9 L 13 9" fill="none" stroke="#818cf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 9 -13 L 14 -9 L 9 -5 M 9 5 L 14 9 L 9 13" fill="none" stroke="#c7d2fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- NODE 5: Redis Cache (444, 104) -->
+  <g transform="translate(444,104)">
+    <circle r="30" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="30" fill="none" stroke="#10b981" stroke-width="4" stroke-dasharray="105 90" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Lightning bolt icon -->
+    <polygon points="2,-14 -9,2 -1,2 -3,14 9,-2 1,-2" fill="#c084fc" stroke="#f3e8ff" stroke-width="1.4" stroke-linejoin="round"/>
+  </g>
+
+  <!-- NODE 6: App Server (444, 196) -->
+  <g transform="translate(444,196)">
+    <circle r="30" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="30" fill="none" stroke="#10b981" stroke-width="4" stroke-dasharray="130 65" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Server rack icon -->
+    <rect x="-12" y="-11" width="24" height="8" rx="2" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="1.8"/>
+    <rect x="-12" y="2" width="24" height="8" rx="2" fill="#34d399" fill-opacity="0.22" stroke="#34d399" stroke-width="1.8"/>
+    <circle cx="-7" cy="-7" r="1.5" fill="#a7f3d0"/>
+    <circle cx="-7" cy="6" r="1.5" fill="#a7f3d0"/>
+    <line x1="-2" y1="-7" x2="8" y2="-7" stroke="#6ee7b7" stroke-width="1.5"/>
+    <line x1="-2" y1="6" x2="8" y2="6" stroke="#6ee7b7" stroke-width="1.5"/>
+  </g>
+
+  <!-- NODE 7: Message Queue (444, 300) -->
+  <g transform="translate(444,300)">
+    <circle r="30" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="30" fill="none" stroke="#f59e0b" stroke-width="4" stroke-dasharray="145 50" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Queue stacked bars icon -->
+    <rect x="-12" y="-9" width="6" height="18" rx="2" fill="#fbbf24" fill-opacity="0.45" stroke="#fbbf24" stroke-width="1.5"/>
+    <rect x="-3" y="-9" width="6" height="18" rx="2" fill="#fbbf24" fill-opacity="0.7" stroke="#fde68a" stroke-width="1.5"/>
+    <rect x="6" y="-9" width="6" height="18" rx="2" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5"/>
+  </g>
+
+  <!-- NODE 8: SQL Database Primary (558, 150) -->
+  <g transform="translate(558,150)">
+    <circle r="31" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="31" fill="none" stroke="#10b981" stroke-width="4" stroke-dasharray="128 70" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Database cylinder icon -->
+    <ellipse cx="0" cy="-9" rx="11" ry="4.5" fill="#60a5fa" fill-opacity="0.3" stroke="#60a5fa" stroke-width="1.8"/>
+    <path d="M -11 -9 L -11 8 C -11 10.5 -6 12.5 0 12.5 C 6 12.5 11 10.5 11 8 L 11 -9" fill="#60a5fa" fill-opacity="0.16" stroke="#60a5fa" stroke-width="1.8"/>
+    <path d="M -11 -1 C -11 1.5 -6 3.5 0 3.5 C 6 3.5 11 1.5 11 -1" fill="none" stroke="#93c5fd" stroke-width="1.5"/>
+  </g>
+
+  <!-- NODE 9: SQL Database Shard (558, 274) -->
+  <g transform="translate(558,274)">
+    <circle r="31" fill="url(#nodeFill)" stroke="#1e293b" stroke-width="4"/>
+    <circle r="31" fill="none" stroke="#f59e0b" stroke-width="4" stroke-dasharray="152 46" stroke-linecap="round" filter="url(#softGlow)"/>
+    <!-- Database cylinder icon -->
+    <ellipse cx="0" cy="-9" rx="11" ry="4.5" fill="#60a5fa" fill-opacity="0.3" stroke="#60a5fa" stroke-width="1.8"/>
+    <path d="M -11 -9 L -11 8 C -11 10.5 -6 12.5 0 12.5 C 6 12.5 11 10.5 11 8 L 11 -9" fill="#60a5fa" fill-opacity="0.16" stroke="#60a5fa" stroke-width="1.8"/>
+    <path d="M -11 -1 C -11 1.5 -6 3.5 0 3.5 C 6 3.5 11 1.5 11 -1" fill="none" stroke="#93c5fd" stroke-width="1.5"/>
+  </g>
+
+  <!-- Level Indicator Dots (no text!) -->
+  <g filter="url(#softGlow)">
+    <circle cx="222" cy="176" r="4" fill="#fbbf24"/>
+    <circle cx="340" cy="80" r="4" fill="#22d3ee"/>
+    <circle cx="342" cy="222" r="4" fill="#fbbf24"/>
+    <circle cx="468" cy="80" r="4" fill="#fbbf24"/>
+    <circle cx="582" cy="126" r="4" fill="#22d3ee"/>
+    <circle cx="582" cy="250" r="4" fill="#fbbf24"/>
+  </g>
+</svg>

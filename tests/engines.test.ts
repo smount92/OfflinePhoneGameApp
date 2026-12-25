@@ -105,6 +105,40 @@ import {
   stepTerritoryBattle,
   TB_RELICS
 } from '../src/lib/roguelike/territoryBattle';
+import {
+  computeSupply,
+  createFrontlineScenario,
+  issueMoveOrder,
+  SCENARIOS,
+  stepFrontline,
+  toggleCityProduction
+} from '../src/lib/roguelike/frontlineDots';
+import {
+  abdicateRealm,
+  applyOfflineProgress,
+  buyBuilding,
+  calcPendingGems,
+  castSpell,
+  createInitialRealmSave,
+  formatBigNum,
+  tickRealm
+} from '../src/lib/roguelike/realmAscension';
+import {
+  addNode,
+  connectNodes,
+  CONTRACTS,
+  createContractSim,
+  stepSysArch,
+  upgradeNode
+} from '../src/lib/roguelike/systemArchitect';
+import {
+  createInitialFactory,
+  deserializeFactory,
+  placeMachine,
+  removeMachine,
+  serializeFactory,
+  stepFactory
+} from '../src/lib/roguelike/beltlineMicro';
 
 function countAllCards(piles: Record<string, { cards: unknown[] }>): number {
   return Object.values(piles).reduce((sum, p) => sum + p.cards.length, 0);
@@ -539,5 +573,86 @@ describe('New Puzzle Engines (Water Sort, Neon Pipes, Word Guess)', () => {
     // Test building placement on player tile
     const ok = buildOnTile(b, 1, Math.round(p.centroidX), Math.round(p.centroidY), 'factory');
     expect(typeof ok).toBe('boolean');
+  });
+
+  it('runs Frontline Dots scenarios, orders, supply computation, and stepping', () => {
+    expect(SCENARIOS.length).toBe(6);
+    const sim = createFrontlineScenario(0, 'normal');
+    expect(sim.units.length).toBeGreaterThanOrEqual(4);
+    expect(sim.cities.length).toBeGreaterThanOrEqual(3);
+
+    const blueCity = sim.cities.find((c) => c.owner === 'blue')!;
+    const toggled = toggleCityProduction(sim, blueCity.id, 'blue');
+    expect(toggled === 'light' || toggled === 'heavy').toBe(true);
+
+    const blueUnit = sim.units.find((u) => u.faction === 'blue')!;
+    issueMoveOrder(sim, [blueUnit.id], [{ x: blueUnit.x + 60, y: blueUnit.y }]);
+    computeSupply(sim);
+    for (let i = 0; i < 20; i++) stepFrontline(sim, 0.05);
+    expect(sim.elapsed).toBeGreaterThan(0.5);
+  });
+
+  it('runs Realm Ascension buildings, spells, offline progress, and prestige cleanly', () => {
+    const save = createInitialRealmSave(100000);
+    save.coins = 500;
+    save.runCoins = 500;
+    expect(buyBuilding(save, 'farm', '1').bought).toBe(1);
+    tickRealm(save, 5);
+    expect(save.coins).toBeGreaterThan(0);
+
+    save.mana = 500;
+    expect(castSpell(save, 'tax_collection').cast).toBe(true);
+
+    const offline = applyOfflineProgress(save, 100000 + 3600_000);
+    expect(offline?.coinsEarned ?? 0).toBeGreaterThan(0);
+
+    save.runCoins = 1e7;
+    expect(calcPendingGems(save.runCoins)).toBeGreaterThanOrEqual(10);
+    const res = abdicateRealm(save);
+    expect(res.gemsGained).toBeGreaterThanOrEqual(10);
+    expect(formatBigNum(1.25e6)).toBe('1.25M');
+  });
+
+  it('runs System Architect contracts, wiring, upgrades, and live packet flow', () => {
+    expect(CONTRACTS.length).toBe(8);
+    const sim = createContractSim(0);
+    const ingress = sim.nodes[0];
+    expect(ingress.kind).toBe('ingress');
+
+    const appRes = addNode(sim, 'app', 3, 2);
+    expect(appRes.ok).toBe(true);
+    const dbRes = addNode(sim, 'db', 6, 2);
+    expect(dbRes.ok).toBe(true);
+
+    const appNode = sim.nodes.find((n) => n.kind === 'app')!;
+    const dbNode = sim.nodes.find((n) => n.kind === 'db')!;
+    expect(connectNodes(sim, ingress.id, appNode.id).ok).toBe(true);
+    expect(connectNodes(sim, appNode.id, dbNode.id).ok).toBe(true);
+    expect(upgradeNode(sim, appNode.id).ok).toBe(true);
+    expect(appNode.level).toBe(2);
+
+    for (let i = 0; i < 40; i++) stepSysArch(sim, 0.05);
+    expect(sim.elapsedSec).toBeGreaterThan(1.5);
+  });
+
+  it('runs Beltline Micro grid placement, production, bulldoze refund, and persistence', () => {
+    const f = createInitialFactory();
+    expect(f.cols).toBe(14);
+    expect(f.rows).toBe(10);
+
+    // Find an iron ore tile and place a Miner on it
+    const ironTile = f.grid.flat().find((t) => t.ore !== null && !t.machine)!;
+    const creditsBefore = f.credits;
+    expect(placeMachine(f, ironTile.x, ironTile.y, 'miner', 'E').ok).toBe(true);
+    expect(f.credits).toBeLessThan(creditsBefore);
+
+    for (let i = 0; i < 30; i++) stepFactory(f, 0.1);
+    const raw = serializeFactory(f);
+    const restored = deserializeFactory(raw);
+    expect(restored?.cols).toBe(14);
+
+    // Bulldoze refunds 100%
+    expect(removeMachine(f, ironTile.x, ironTile.y).ok).toBe(true);
+    expect(f.credits).toBe(creditsBefore);
   });
 });

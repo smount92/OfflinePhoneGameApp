@@ -79,6 +79,10 @@
   import SpireAscentBoard from './lib/components/SpireAscentBoard.svelte';
   import HexDominionBoard from './lib/components/HexDominionBoard.svelte';
   import TerritoryBattleBoard from './lib/components/TerritoryBattleBoard.svelte';
+  import FrontlineDotsBoard from './lib/components/FrontlineDotsBoard.svelte';
+  import RealmAscensionBoard from './lib/components/RealmAscensionBoard.svelte';
+  import SystemArchitectBoard from './lib/components/SystemArchitectBoard.svelte';
+  import BeltlineMicroBoard from './lib/components/BeltlineMicroBoard.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import StatsScreen from './lib/components/StatsScreen.svelte';
   import NewGameModal from './lib/components/NewGameModal.svelte';
@@ -815,6 +819,14 @@
           <HexDominionBoard onScoreRecord={handleArcadeScore} />
         {:else if activeGameId === 'territorybattle'}
           <TerritoryBattleBoard onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'frontlinedots'}
+          <FrontlineDotsBoard onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'realmascension'}
+          <RealmAscensionBoard onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'systemarchitect'}
+          <SystemArchitectBoard onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'beltlinemicro'}
+          <BeltlineMicroBoard onScoreRecord={handleArcadeScore} />
         {/if}
 
         {#if currentSave.status === 'won'}

@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+  <defs>
+    <radialGradient id="bgGlow" cx="52%" cy="48%" r="72%">
+      <stop offset="0%" stop-color="#132238"/>
+      <stop offset="65%" stop-color="#0a1120"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </radialGradient>
+    <linearGradient id="smelterGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#9a3412"/>
+    </linearGradient>
+    <linearGradient id="assemblerGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#155e75"/>
+    </linearGradient>
+    <linearGradient id="siloGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="rocketBody" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="55%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <radialGradient id="flameGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="45%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanPulse" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#38bdf8" stroke-opacity="0.11" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Industrial Steel Grid Background -->
+  <rect width="640" height="400" fill="url(#bgGlow)"/>
+  <rect width="640" height="400" fill="url(#grid)"/>
+
+  <!-- Ambient Glows -->
+  <circle cx="485" cy="195" r="125" fill="url(#cyanPulse)"/>
+  <circle cx="120" cy="135" r="75" fill="url(#flameGlow)" opacity="0.32"/>
+  <circle cx="120" cy="275" r="75" fill="url(#flameGlow)" opacity="0.32"/>
+
+  <!-- Conveyor Belt Network -->
+  <g stroke-linecap="butt" stroke-linejoin="round" fill="none">
+    <!-- Belt Track Underlays -->
+    <path d="M 145 130 L 290 130 L 290 195 L 430 195" stroke="#1e293b" stroke-width="30"/>
+    <path d="M 145 270 L 290 270 L 290 210 L 430 210" stroke="#1e293b" stroke-width="30"/>
+    <path d="M 330 65 L 330 195" stroke="#1e293b" stroke-width="26"/>
+    <path d="M 330 335 L 330 210" stroke="#1e293b" stroke-width="26"/>
+
+    <!-- Belt Metallic Rails -->
+    <path d="M 145 115 L 305 115 M 145 145 L 275 145" stroke="#475569" stroke-width="3"/>
+    <path d="M 145 255 L 275 255 M 145 285 L 305 285" stroke="#475569" stroke-width="3"/>
+    <path d="M 305 180 L 430 180 M 305 225 L 430 225" stroke="#475569" stroke-width="3"/>
+
+    <!-- Glowing Amber Belt Chevrons -->
+    <g stroke="#f59e0b" stroke-width="3" stroke-linecap="round" opacity="0.85">
+      <path d="M 178 122 L 188 130 L 178 138"/>
+      <path d="M 218 122 L 228 130 L 218 138"/>
+      <path d="M 258 122 L 268 130 L 258 138"/>
+      <path d="M 178 262 L 188 270 L 178 278"/>
+      <path d="M 218 262 L 228 270 L 218 278"/>
+      <path d="M 258 262 L 268 270 L 258 278"/>
+      <path d="M 358 194 L 368 202 L 358 210"/>
+      <path d="M 398 194 L 408 202 L 398 210"/>
+    </g>
+  </g>
+
+  <!-- Orange Smelter #1 (Top Left) -->
+  <g transform="translate(65, 92)">
+    <rect width="84" height="76" rx="12" fill="url(#smelterGrad)" stroke="#fdba74" stroke-width="2.5"/>
+    <rect x="12" y="12" width="60" height="52" rx="8" fill="#1c1917" stroke="#fb923c" stroke-width="1.5"/>
+    <circle cx="42" cy="38" r="19" fill="url(#flameGlow)" filter="url(#glow)"/>
+    <circle cx="42" cy="38" r="8" fill="#fef08a"/>
+    <polygon points="74,28 90,38 74,48" fill="#fde047"/>
+  </g>
+
+  <!-- Orange Smelter #2 (Bottom Left) -->
+  <g transform="translate(65, 232)">
+    <rect width="84" height="76" rx="12" fill="url(#smelterGrad)" stroke="#fdba74" stroke-width="2.5"/>
+    <rect x="12" y="12" width="60" height="52" rx="8" fill="#1c1917" stroke="#fb923c" stroke-width="1.5"/>
+    <circle cx="42" cy="38" r="19" fill="url(#flameGlow)" filter="url(#glow)"/>
+    <circle cx="42" cy="38" r="8" fill="#fef08a"/>
+    <polygon points="74,28 90,38 74,48" fill="#fde047"/>
+  </g>
+
+  <!-- Cyan Assembler #1 (Top Center) -->
+  <g transform="translate(288, 32)">
+    <rect width="84" height="72" rx="12" fill="url(#assemblerGrad)" stroke="#67e8f9" stroke-width="2.5"/>
+    <rect x="12" y="10" width="60" height="52" rx="8" fill="#083344" stroke="#22d3ee" stroke-width="1.5"/>
+    <!-- Golden Gear inside Assembler -->
+    <g transform="translate(42, 36)" fill="#fbbf24" stroke="#92400e" stroke-width="1.5">
+      <circle r="13"/>
+      <rect x="-4" y="-18" width="8" height="36" rx="2"/>
+      <rect x="-18" y="-4" width="36" height="8" rx="2"/>
+      <rect x="-4" y="-18" width="8" height="36" rx="2" transform="rotate(45)"/>
+      <rect x="-4" y="-18" width="8" height="36" rx="2" transform="rotate(-45)"/>
+      <circle r="5" fill="#083344" stroke="none"/>
+    </g>
+    <polygon points="32,64 42,78 52,64" fill="#fde047"/>
+  </g>
+
+  <!-- Cyan Assembler #2 (Bottom Center) -->
+  <g transform="translate(288, 296)">
+    <rect width="84" height="72" rx="12" fill="url(#assemblerGrad)" stroke="#67e8f9" stroke-width="2.5"/>
+    <rect x="12" y="10" width="60" height="52" rx="8" fill="#083344" stroke="#22d3ee" stroke-width="1.5"/>
+    <!-- Green Circuit inside Assembler -->
+    <g transform="translate(42, 36)">
+      <rect x="-15" y="-13" width="30" height="26" rx="3" fill="#16a34a" stroke="#86efac" stroke-width="2"/>
+      <path d="M -11 -5 L 11 -5 M -11 5 L 11 5 M 0 -10 L 0 10" stroke="#fde047" stroke-width="2"/>
+      <rect x="-6" y="-6" width="12" height="12" rx="1.5" fill="#0f172a"/>
+    </g>
+    <polygon points="32,8 42,-6 52,8" fill="#fde047"/>
+  </g>
+
+  <!-- Central Purple Splitter Junction -->
+  <g transform="translate(262, 174)">
+    <rect width="56" height="56" rx="10" fill="#3b0764" stroke="#c084fc" stroke-width="2.5"/>
+    <polygon points="10,21 22,28 10,35" fill="#e9d5ff"/>
+    <polygon points="38,20 50,28 38,36" fill="#fde047"/>
+  </g>
+
+  <!-- Moving Items on Conveyor Belts -->
+  <!-- Golden Gears on Top Belt -->
+  <g transform="translate(200, 130)" fill="#fbbf24" stroke="#92400e" stroke-width="1.4" filter="url(#glow)">
+    <circle r="9"/>
+    <rect x="-3" y="-13" width="6" height="26" rx="1.5"/>
+    <rect x="-13" y="-3" width="26" height="6" rx="1.5"/>
+    <circle r="3.5" fill="#0f172a" stroke="none"/>
+  </g>
+  <g transform="translate(330, 145)" fill="#fbbf24" stroke="#92400e" stroke-width="1.4">
+    <circle r="9"/>
+    <rect x="-3" y="-13" width="6" height="26" rx="1.5"/>
+    <rect x="-13" y="-3" width="26" height="6" rx="1.5"/>
+    <circle r="3.5" fill="#0f172a" stroke="none"/>
+  </g>
+
+  <!-- Green Circuits on Bottom & Main Belts -->
+  <g transform="translate(200, 270)" filter="url(#glow)">
+    <rect x="-11" y="-10" width="22" height="20" rx="3" fill="#22c55e" stroke="#bbf7d0" stroke-width="1.6"/>
+    <rect x="-7" y="-2" width="14" height="4" fill="#fde047"/>
+    <rect x="-4" y="-4" width="8" height="8" fill="#0f172a"/>
+  </g>
+  <g transform="translate(382, 202)" filter="url(#glow)">
+    <rect x="-11" y="-10" width="22" height="20" rx="3" fill="#22c55e" stroke="#bbf7d0" stroke-width="1.6"/>
+    <rect x="-7" y="-2" width="14" height="4" fill="#fde047"/>
+    <rect x="-4" y="-4" width="8" height="8" fill="#0f172a"/>
+  </g>
+
+  <!-- Rocket Silo & Launch Pad (Right) -->
+  <g transform="translate(425, 102)">
+    <!-- Outer Pad -->
+    <rect width="156" height="196" rx="18" fill="url(#siloGrad)" stroke="#38bdf8" stroke-width="3"/>
+    <!-- Hazard Frame -->
+    <rect x="14" y="14" width="128" height="168" rx="12" fill="#070b14" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="10 6"/>
+    <!-- Silo Shaft Glow -->
+    <ellipse cx="78" cy="142" rx="44" ry="20" fill="#38bdf8" fill-opacity="0.22" stroke="#38bdf8" stroke-width="1.8"/>
+    <!-- Exhaust Glow -->
+    <ellipse cx="78" cy="146" rx="22" ry="12" fill="url(#flameGlow)" filter="url(#glow)"/>
+    <!-- Stylized Rocket -->
+    <g transform="translate(78, 92)">
+      <!-- Left & Right Fins -->
+      <path d="M -18 22 L -34 46 L -14 40 Z" fill="#f43f5e" stroke="#fda4af" stroke-width="1.5"/>
+      <path d="M 18 22 L 34 46 L 14 40 Z" fill="#f43f5e" stroke="#fda4af" stroke-width="1.5"/>
+      <!-- Fuselage -->
+      <path d="M 0 -54 C 16 -32 20 -4 18 38 L -18 38 C -20 -4 -16 -32 0 -54 Z" fill="url(#rocketBody)" stroke="#e2e8f0" stroke-width="1.5"/>
+      <!-- Nosecone Tip -->
+      <path d="M 0 -54 C 7 -44 11 -34 13 -24 L -13 -24 C -11 -34 -7 -44 0 -54 Z" fill="#f43f5e"/>
+      <!-- Glowing Cyan Viewport -->
+      <circle cx="0" cy="-2" r="9" fill="#06b6d4" stroke="#cffafe" stroke-width="2.2" filter="url(#glow)"/>
+      <!-- Thruster Nozzle -->
+      <path d="M -11 38 L 11 38 L 15 48 L -15 48 Z" fill="#475569"/>
+    </g>
+  </g>
+</svg>

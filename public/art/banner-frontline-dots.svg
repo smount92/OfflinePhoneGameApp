@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="48%" r="72%">
+      <stop offset="0%" stop-color="#142926"/>
+      <stop offset="65%" stop-color="#0d1b1e"/>
+      <stop offset="100%" stop-color="#060d14"/>
+    </radialGradient>
+    <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0c3659"/>
+      <stop offset="50%" stop-color="#0a2946"/>
+      <stop offset="100%" stop-color="#071d33"/>
+    </linearGradient>
+    <radialGradient id="blueGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="redGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="neon" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <marker id="arrowCyan" viewBox="0 0 12 12" refX="8" refY="6" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1,2 L10,6 L1,10 L3.5,6 Z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 12 12" refX="8" refY="6" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M1,2 L10,6 L1,10 L3.5,6 Z" fill="#f87171"/>
+    </marker>
+  </defs>
+
+  <!-- Tactical War-Room Background -->
+  <rect width="640" height="400" fill="url(#bg)"/>
+
+  <!-- Subtle Tactical Grid & Topographic Contours -->
+  <g stroke="#38bdf8" stroke-opacity="0.08" stroke-width="1" fill="none">
+    <path d="M0,80 H640 M0,160 H640 M0,240 H640 M0,320 H640"/>
+    <path d="M80,0 V400 M160,0 V400 M240,0 V400 M320,0 V400 M400,0 V400 M480,0 V400 M560,0 V400"/>
+    <ellipse cx="135" cy="115" rx="95" ry="60"/>
+    <ellipse cx="510" cy="275" rx="105" ry="65"/>
+  </g>
+
+  <!-- Forest Clusters -->
+  <g fill="#163b2b" opacity="0.88">
+    <circle cx="170" cy="85" r="24"/>
+    <circle cx="195" cy="96" r="20"/>
+    <circle cx="152" cy="102" r="18"/>
+    <circle cx="185" cy="305" r="26"/>
+    <circle cx="212" cy="316" r="20"/>
+    <circle cx="448" cy="100" r="24"/>
+    <circle cx="472" cy="112" r="19"/>
+    <circle cx="458" cy="312" r="25"/>
+  </g>
+
+  <!-- Winding Tactical River -->
+  <path d="M292,-10 C272,85 335,155 316,230 C298,305 338,350 324,410 L368,410 C382,350 342,305 360,230 C379,155 316,85 336,-10 Z" fill="url(#river)" stroke="#1e4e79" stroke-width="2.5"/>
+
+  <!-- Two River Bridges -->
+  <g>
+    <!-- North Bridge -->
+    <rect x="278" y="96" width="84" height="28" rx="4" fill="#475569" stroke="#94a3b8" stroke-width="2"/>
+    <line x1="286" y1="110" x2="354" y2="110" stroke="#facc15" stroke-opacity="0.7" stroke-width="2" stroke-dasharray="8 6"/>
+    <!-- South Bridge -->
+    <rect x="296" y="274" width="84" height="28" rx="4" fill="#475569" stroke="#94a3b8" stroke-width="2"/>
+    <line x1="304" y1="288" x2="372" y2="288" stroke="#facc15" stroke-opacity="0.7" stroke-width="2" stroke-dasharray="8 6"/>
+  </g>
+
+  <!-- Jagged Mountain Ridges -->
+  <g fill="#2b3441" stroke="#64748b" stroke-width="1.5">
+    <polygon points="315,178 336,144 358,178"/>
+    <polygon points="338,184 355,155 372,184"/>
+    <polygon points="336,144 328,158 344,158" fill="#94a3b8" stroke="none"/>
+  </g>
+
+  <!-- Supply Auras -->
+  <circle cx="105" cy="198" r="95" fill="url(#blueGlow)"/>
+  <circle cx="535" cy="198" r="95" fill="url(#redGlow)"/>
+
+  <!-- Dashed Encirclement Pincer Arrows (Blue closing a pocket around Crimson) -->
+  <g fill="none" filter="url(#neon)">
+    <!-- Upper pincer across North Bridge -->
+    <path d="M135,165 C185,95 250,108 328,108 C392,108 430,136 442,174" stroke="#38bdf8" stroke-width="4" stroke-dasharray="10 7" marker-end="url(#arrowCyan)"/>
+    <!-- Lower pincer across South Bridge -->
+    <path d="M135,232 C185,302 260,290 342,288 C402,288 432,262 442,226" stroke="#38bdf8" stroke-width="4" stroke-dasharray="10 7" marker-end="url(#arrowCyan)"/>
+    <!-- Red counter-attack arrow -->
+    <path d="M520,198 C495,198 484,198 468,198" stroke="#f87171" stroke-width="3.5" stroke-dasharray="8 6" marker-end="url(#arrowRed)"/>
+  </g>
+
+  <!-- Cities (Octagonal Fortresses) -->
+  <!-- Blue Capital -->
+  <g transform="translate(105,198)" filter="url(#neon)">
+    <circle r="30" fill="none" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <polygon points="-10,-22 10,-22 22,-10 22,10 10,22 -10,22 -22,10 -22,-10" fill="#0c4a6e" stroke="#38bdf8" stroke-width="3"/>
+    <circle r="6" fill="#f8fafc"/>
+  </g>
+  <!-- Contested Central City (with Capture Ring) -->
+  <g transform="translate(415,198)">
+    <circle r="30" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="110 80" transform="rotate(-60)" filter="url(#neon)"/>
+    <polygon points="-8,-18 8,-18 18,-8 18,8 8,18 -8,18 -18,8 -18,-8" fill="#334155" stroke="#cbd5e1" stroke-width="2.5"/>
+    <circle r="4.5" fill="#e2e8f0"/>
+  </g>
+  <!-- Red Capital -->
+  <g transform="translate(545,198)" filter="url(#neon)">
+    <circle r="30" fill="none" stroke="#f87171" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <polygon points="-10,-22 10,-22 22,-10 22,10 10,22 -10,22 -22,10 -22,-10" fill="#7f1d1d" stroke="#f87171" stroke-width="3"/>
+    <polygon points="0,-8 8,0 0,8 -8,0" fill="#f8fafc"/>
+  </g>
+
+  <!-- Combat Laser / Tracer Sparks -->
+  <g stroke-width="2.5" stroke-linecap="round" filter="url(#neon)">
+    <line x1="366" y1="126" x2="396" y2="178" stroke="#7dd3fc"/>
+    <line x1="378" y1="274" x2="404" y2="222" stroke="#7dd3fc"/>
+    <line x1="406" y1="196" x2="380" y2="152" stroke="#fca5a5"/>
+    <circle cx="398" cy="182" r="5" fill="#fde047"/>
+  </g>
+
+  <!-- Blue Divisions (Light ● & Heavy ◆) -->
+  <g filter="url(#neon)">
+    <!-- Heavy Diamond on North Bridge -->
+    <g transform="translate(342,110)">
+      <polygon points="0,-16 16,0 0,16 -16,0" fill="#2563eb" stroke="#93c5fd" stroke-width="2.8"/>
+      <polygon points="0,-5 5,0 0,5 -5,0" fill="#f8fafc"/>
+    </g>
+    <!-- Light Circle flanking North -->
+    <g transform="translate(396,126)">
+      <circle r="11" fill="#2563eb" stroke="#93c5fd" stroke-width="2.5"/>
+      <circle cx="3" cy="2" r="3" fill="#f8fafc"/>
+    </g>
+    <!-- Heavy Diamond on South Bridge -->
+    <g transform="translate(356,288)">
+      <polygon points="0,-16 16,0 0,16 -16,0" fill="#2563eb" stroke="#93c5fd" stroke-width="2.8"/>
+      <polygon points="0,-5 5,0 0,5 -5,0" fill="#f8fafc"/>
+    </g>
+    <!-- Light Circle flanking South -->
+    <g transform="translate(410,272)">
+      <circle r="11" fill="#2563eb" stroke="#93c5fd" stroke-width="2.5"/>
+      <circle cx="3" cy="-2" r="3" fill="#f8fafc"/>
+    </g>
+    <!-- Reserve Blue Light -->
+    <g transform="translate(215,152)">
+      <circle r="10.5" fill="#2563eb" stroke="#93c5fd" stroke-width="2.5"/>
+      <circle cx="3" cy="0" r="2.8" fill="#f8fafc"/>
+    </g>
+  </g>
+
+  <!-- Crimson Divisions (Encircled pocket with glowing Amber Warning Ring!) -->
+  <g filter="url(#neon)">
+    <!-- Encircled Heavy Crimson in Cauldron -->
+    <g transform="translate(390,198)">
+      <circle r="24" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="6 4"/>
+      <polygon points="0,-15 15,0 0,15 -15,0" fill="#dc2626" stroke="#fca5a5" stroke-width="2.6"/>
+      <polygon points="0,-4.5 4.5,0 0,4.5 -4.5,0" fill="#fef08a"/>
+    </g>
+    <!-- Encircled Light Crimson -->
+    <g transform="translate(432,162)">
+      <circle r="18" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-dasharray="5 4"/>
+      <circle r="10.5" fill="#dc2626" stroke="#fca5a5" stroke-width="2.4"/>
+      <circle cx="-3" cy="1" r="2.8" fill="#fef08a"/>
+    </g>
+    <!-- Supplied Red Reinforcements on East -->
+    <g transform="translate(495,158)">
+      <circle r="11" fill="#dc2626" stroke="#fca5a5" stroke-width="2.4"/>
+      <circle cx="-3" cy="1" r="3" fill="#f8fafc"/>
+    </g>
+    <g transform="translate(498,238)">
+      <polygon points="0,-15 15,0 0,15 -15,0" fill="#dc2626" stroke="#fca5a5" stroke-width="2.6"/>
+      <polygon points="0,-4.5 4.5,0 0,4.5 -4.5,0" fill="#f8fafc"/>
+    </g>
+  </g>
+</svg>

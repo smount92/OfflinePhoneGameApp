@@ -147,6 +147,42 @@ export const GAMES: GameMeta[] = [
     banner: './art/banner-territory-battle.svg'
   },
   {
+    id: 'frontlinedots',
+    name: 'Frontline Dots',
+    shortName: 'Frontline',
+    family: 'roguelike',
+    tagline: 'Real-time tactics, supply & encirclements',
+    icon: '⚔',
+    banner: './art/banner-frontline-dots.svg'
+  },
+  {
+    id: 'realmascension',
+    name: 'Realm Ascension',
+    shortName: 'Realm',
+    family: 'roguelike',
+    tagline: '6 factions, mana spells & offline idle',
+    icon: '💎',
+    banner: './art/banner-realm-ascension.svg'
+  },
+  {
+    id: 'systemarchitect',
+    name: 'System Architect',
+    shortName: 'SysArch',
+    family: 'roguelike',
+    tagline: 'Live traffic, caches, queues & SLA sim',
+    icon: '🌐',
+    banner: './art/banner-system-architect.svg'
+  },
+  {
+    id: 'beltlinemicro',
+    name: 'Beltline Micro',
+    shortName: 'Beltline',
+    family: 'roguelike',
+    tagline: 'Belts, smelters, circuits & rocket hub',
+    icon: '⚙',
+    banner: './art/banner-beltline-micro.svg'
+  },
+  {
     id: 'hexdominion',
     name: 'Hex Dominion',
     shortName: 'Dominion',
@@ -376,6 +412,10 @@ export function getRuleKeyAndLabel<K extends GameId>(
       };
     }
     case 'territorybattle':
+    case 'frontlinedots':
+    case 'realmascension':
+    case 'systemarchitect':
+    case 'beltlinemicro':
     case 'hexdominion':
     case 'jokerpoker':
     case 'dicetactics':
