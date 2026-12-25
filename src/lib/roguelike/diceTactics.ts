@@ -45,12 +45,15 @@ export interface DiceEnemy {
   boss?: boolean;
 }
 
+export type DiceDifficulty = 'normal' | 'hard' | 'nightmare';
+
 export interface DiceItem {
   id: string;
   name: string;
   icon: string;
   desc: string;
   color: string;
+  count: number;
 }
 
 export interface DiceRunMods {
@@ -210,46 +213,57 @@ export function createStartingParty(): DiceHero[] {
   ];
 }
 
-export function spawnEnemyWave(wave: number, heroes: DiceHero[]): DiceEnemy[] {
+export function spawnEnemyWave(
+  wave: number,
+  heroes: DiceHero[],
+  difficulty: DiceDifficulty = 'normal'
+): DiceEnemy[] {
   const living = heroes.map((h, i) => (h.hp > 0 ? i : -1)).filter((i) => i !== -1);
   const pickTarget = () => living[Math.floor(Math.random() * living.length)] ?? 0;
+  const hpMult = difficulty === 'nightmare' ? 1.55 : difficulty === 'hard' ? 1.28 : 1.1;
+  const dmgBonus = difficulty === 'nightmare' ? 2 : difficulty === 'hard' ? 1 : 0;
 
   if (wave === 6) {
+    const bossHp = Math.round(30 * hpMult);
     return [
-      { id: `e-boss-${wave}`, name: 'Bone Warden', icon: '💀', color: '#c084fc', hp: 24, maxHp: 24, poison: 0, intentDmg: 4, targetHeroIdx: pickTarget(), boss: true },
-      { id: `e-add-${wave}`, name: 'Imp', icon: '👹', color: '#fb923c', hp: 7, maxHp: 7, poison: 0, intentDmg: 2, targetHeroIdx: pickTarget() }
+      { id: `e-boss-${wave}`, name: 'Bone Warden', icon: '💀', color: '#c084fc', hp: bossHp, maxHp: bossHp, poison: 0, intentDmg: 5 + dmgBonus, targetHeroIdx: pickTarget(), boss: true },
+      { id: `e-add-${wave}a`, name: 'Imp', icon: '👹', color: '#fb923c', hp: Math.round(9 * hpMult), maxHp: Math.round(9 * hpMult), poison: 0, intentDmg: 3 + dmgBonus, targetHeroIdx: pickTarget() },
+      { id: `e-add-${wave}b`, name: 'Spider', icon: '🕷', color: '#84cc16', hp: Math.round(8 * hpMult), maxHp: Math.round(8 * hpMult), poison: 0, intentDmg: 2 + dmgBonus, intentPoison: 1, targetHeroIdx: pickTarget() }
     ];
   }
   if (wave === 11) {
+    const bossHp = Math.round(48 * hpMult);
     return [
-      { id: `e-boss-11`, name: 'Lich King', icon: '👑', color: '#a855f7', hp: 38, maxHp: 38, poison: 0, intentDmg: 3, intentPoison: 1, targetHeroIdx: -1, boss: true },
-      { id: `e-add-11a`, name: 'Skeleton', icon: '☠', color: '#cbd5e1', hp: 10, maxHp: 10, poison: 0, intentDmg: 3, targetHeroIdx: pickTarget() }
+      { id: `e-boss-11`, name: 'Lich King', icon: '👑', color: '#a855f7', hp: bossHp, maxHp: bossHp, poison: 0, intentDmg: 4 + dmgBonus, intentPoison: 1, targetHeroIdx: -1, boss: true },
+      { id: `e-add-11a`, name: 'Skeleton', icon: '☠', color: '#cbd5e1', hp: Math.round(13 * hpMult), maxHp: Math.round(13 * hpMult), poison: 0, intentDmg: 4 + dmgBonus, targetHeroIdx: pickTarget() },
+      { id: `e-add-11b`, name: 'Skeleton', icon: '☠', color: '#cbd5e1', hp: Math.round(13 * hpMult), maxHp: Math.round(13 * hpMult), poison: 0, intentDmg: 4 + dmgBonus, targetHeroIdx: pickTarget() }
     ];
   }
   if (wave === 16) {
+    const bossHp = Math.round(72 * hpMult);
     return [
-      { id: `e-boss-16`, name: 'Crimson Dragon', icon: '🐉', color: '#ef4444', hp: 56, maxHp: 56, poison: 0, intentDmg: 4, targetHeroIdx: -1, boss: true },
-      { id: `e-add-16`, name: 'Wyrmling', icon: '🦎', color: '#f97316', hp: 14, maxHp: 14, poison: 0, intentDmg: 3, targetHeroIdx: pickTarget() }
+      { id: `e-boss-16`, name: 'Crimson Dragon', icon: '🐉', color: '#ef4444', hp: bossHp, maxHp: bossHp, poison: 0, intentDmg: 5 + dmgBonus, targetHeroIdx: -1, boss: true },
+      { id: `e-add-16`, name: 'Wyrmling', icon: '🦎', color: '#f97316', hp: Math.round(18 * hpMult), maxHp: Math.round(18 * hpMult), poison: 0, intentDmg: 4 + dmgBonus, targetHeroIdx: pickTarget() }
     ];
   }
 
-  const count = Math.min(4, 2 + Math.floor(wave / 4));
+  const count = Math.min(4, 2 + Math.floor((wave + 1) / 3));
   const pool = [
-    { name: 'Slime', icon: '🟢', color: '#22c55e', baseHp: 4, baseDmg: 2, poison: 0, aoe: false },
-    { name: 'Goblin', icon: '👺', color: '#f97316', baseHp: 5, baseDmg: 3, poison: 0, aoe: false },
-    { name: 'Venom Spider', icon: '🕷', color: '#84cc16', baseHp: 6, baseDmg: 2, poison: 1, aoe: false },
-    { name: 'Skeleton', icon: '☠', color: '#cbd5e1', baseHp: 7, baseDmg: 3, poison: 0, aoe: false },
-    { name: 'Gargoyle', icon: '🗿', color: '#94a3b8', baseHp: 10, baseDmg: 3, poison: 0, aoe: false },
-    { name: 'Orc Brute', icon: '👹', color: '#ef4444', baseHp: 11, baseDmg: 4, poison: 0, aoe: false },
-    { name: 'Necromancer', icon: '🧙', color: '#c084fc', baseHp: 12, baseDmg: 2, poison: 0, aoe: true },
-    { name: 'Frost Giant', icon: '❄', color: '#38bdf8', baseHp: 16, baseDmg: 5, poison: 0, aoe: false }
+    { name: 'Slime', icon: '🟢', color: '#22c55e', baseHp: 5, baseDmg: 2, poison: 0, aoe: false },
+    { name: 'Goblin', icon: '👺', color: '#f97316', baseHp: 6, baseDmg: 3, poison: 0, aoe: false },
+    { name: 'Venom Spider', icon: '🕷', color: '#84cc16', baseHp: 7, baseDmg: 2, poison: 1, aoe: false },
+    { name: 'Skeleton', icon: '☠', color: '#cbd5e1', baseHp: 8, baseDmg: 3, poison: 0, aoe: false },
+    { name: 'Gargoyle', icon: '🗿', color: '#94a3b8', baseHp: 12, baseDmg: 4, poison: 0, aoe: false },
+    { name: 'Orc Brute', icon: '👹', color: '#ef4444', baseHp: 13, baseDmg: 5, poison: 0, aoe: false },
+    { name: 'Necromancer', icon: '🧙', color: '#c084fc', baseHp: 14, baseDmg: 3, poison: 0, aoe: true },
+    { name: 'Frost Giant', icon: '❄', color: '#38bdf8', baseHp: 19, baseDmg: 6, poison: 0, aoe: false }
   ];
 
   const maxIdx = Math.min(pool.length, 2 + Math.floor(wave / 2));
   const out: DiceEnemy[] = [];
   for (let i = 0; i < count; i++) {
     const t = pool[Math.floor(Math.random() * maxIdx)];
-    const hp = t.baseHp + Math.floor(wave * 1.15);
+    const hp = Math.round((t.baseHp + Math.floor(wave * 1.45)) * hpMult);
     out.push({
       id: `e-${wave}-${i}`,
       name: t.name,
@@ -258,7 +272,7 @@ export function spawnEnemyWave(wave: number, heroes: DiceHero[]): DiceEnemy[] {
       hp,
       maxHp: hp,
       poison: 0,
-      intentDmg: t.baseDmg + Math.floor(wave / 5),
+      intentDmg: t.baseDmg + Math.floor(wave / 3) + dmgBonus,
       intentPoison: t.poison || undefined,
       targetHeroIdx: t.aoe ? -1 : pickTarget()
     });
@@ -569,11 +583,11 @@ export function generateDiceRewards(heroes: DiceHero[], ownedItemIds: string[], 
     {
       id: 'item-whetstone',
       kind: 'item',
-      title: 'Ruby Whetstone',
+      title: 'Ruby Whetstone (Stacks)',
       desc: '+1 value to ALL Damage & Cleave faces party-wide',
       icon: '♦',
       color: '#ef4444',
-      item: { id: 'item-whetstone', name: 'Whetstone', icon: '♦', desc: '+1 DMG/Cleave', color: '#ef4444' },
+      item: { id: 'item-whetstone', name: 'Whetstone', icon: '♦', desc: '+1 DMG/Cleave', color: '#ef4444', count: 1 },
       apply: (hs) => {
         for (const h of hs) for (const f of h.faces) if (f.kind === 'damage' || f.kind === 'cleave') f.value += 1;
       }
@@ -581,11 +595,11 @@ export function generateDiceRewards(heroes: DiceHero[], ownedItemIds: string[], 
     {
       id: 'item-aegis',
       kind: 'item',
-      title: 'Aegis Charm',
+      title: 'Aegis Charm (Stacks)',
       desc: '+1 to ALL Shield & Heal faces + full party heal',
       icon: '🛡',
       color: '#22c55e',
-      item: { id: 'item-aegis', name: 'Aegis Charm', icon: '🛡', desc: '+1 Shield/Heal', color: '#22c55e' },
+      item: { id: 'item-aegis', name: 'Aegis Charm', icon: '🛡', desc: '+1 Shield/Heal', color: '#22c55e', count: 1 },
       apply: (hs) => {
         for (const h of hs) {
           h.hp = h.maxHp;
@@ -596,21 +610,21 @@ export function generateDiceRewards(heroes: DiceHero[], ownedItemIds: string[], 
     {
       id: 'item-clover',
       kind: 'item',
-      title: 'Lucky Clover',
+      title: 'Lucky Clover (Stacks)',
       desc: '+1 extra Reroll every single turn',
       icon: '🍀',
       color: '#4ade80',
-      item: { id: 'item-clover', name: 'Lucky Clover', icon: '🍀', desc: '+1 Reroll/turn', color: '#4ade80' },
+      item: { id: 'item-clover', name: 'Lucky Clover', icon: '🍀', desc: '+1 Reroll/turn', color: '#4ade80', count: 1 },
       apply: (_hs, mods) => { mods.bonusRerolls += 1; }
     },
     {
       id: 'item-crystal',
       kind: 'item',
-      title: 'Mana Crystal',
+      title: 'Mana Crystal (Stacks)',
       desc: 'Start every turn with +1 free Mana',
       icon: '💎',
       color: '#38bdf8',
-      item: { id: 'item-crystal', name: 'Mana Crystal', icon: '💎', desc: '+1 Mana/turn', color: '#38bdf8' },
+      item: { id: 'item-crystal', name: 'Mana Crystal', icon: '💎', desc: '+1 Mana/turn', color: '#38bdf8', count: 1 },
       apply: (_hs, mods) => { mods.startMana += 1; }
     },
     {
@@ -620,7 +634,7 @@ export function generateDiceRewards(heroes: DiceHero[], ownedItemIds: string[], 
       desc: 'Damage & Cleave dice heal the hero for +1 HP',
       icon: '🦇',
       color: '#f43f5e',
-      item: { id: 'item-fang', name: 'Vamp Fang', icon: '🦇', desc: 'Lifesteal +1 HP', color: '#f43f5e' },
+      item: { id: 'item-fang', name: 'Vamp Fang', icon: '🦇', desc: 'Lifesteal +1 HP', color: '#f43f5e', count: 1 },
       apply: (_hs, mods) => { mods.vampiric = true; }
     },
     {
@@ -630,7 +644,7 @@ export function generateDiceRewards(heroes: DiceHero[], ownedItemIds: string[], 
       desc: 'Using any Shield die also grants +1 Mana',
       icon: '🪞',
       color: '#60a5fa',
-      item: { id: 'item-mirror', name: 'Mirror Shield', icon: '🪞', desc: 'Shield → +1✦', color: '#60a5fa' },
+      item: { id: 'item-mirror', name: 'Mirror Shield', icon: '🪞', desc: 'Shield → +1✦', color: '#60a5fa', count: 1 },
       apply: (_hs, mods) => { mods.mirrorShield = true; }
     },
     {
@@ -640,17 +654,17 @@ export function generateDiceRewards(heroes: DiceHero[], ownedItemIds: string[], 
       desc: '+2 bonus DMG against enemies at or below 50% HP',
       icon: '🪓',
       color: '#fb923c',
-      item: { id: 'item-axe', name: 'Exec Axe', icon: '🪓', desc: '+2 DMG <50% HP', color: '#fb923c' },
+      item: { id: 'item-axe', name: 'Exec Axe', icon: '🪓', desc: '+2 DMG <50% HP', color: '#fb923c', count: 1 },
       apply: (_hs, mods) => { mods.executioner = true; }
     },
     {
       id: 'item-tome',
       kind: 'item',
-      title: 'Tome of Spells',
+      title: 'Tome of Spells (Stacks)',
       desc: '+1 Power to Zap, Ward, and Fireball spells',
       icon: '📖',
       color: '#a855f7',
-      item: { id: 'item-tome', name: 'Spell Tome', icon: '📖', desc: '+1 Spell Power', color: '#a855f7' },
+      item: { id: 'item-tome', name: 'Spell Tome', icon: '📖', desc: '+1 Spell Power', color: '#a855f7', count: 1 },
       apply: (_hs, mods) => { mods.spellPower += 1; }
     },
     {
@@ -660,15 +674,16 @@ export function generateDiceRewards(heroes: DiceHero[], ownedItemIds: string[], 
       desc: '+2 Max HP party-wide & revive allies at 100% HP',
       icon: '🪶',
       color: '#facc15',
-      item: { id: 'item-phoenix', name: 'Phoenix', icon: '🪶', desc: 'Full Revive', color: '#facc15' },
+      item: { id: 'item-phoenix', name: 'Phoenix', icon: '🪶', desc: 'Full Revive', color: '#facc15', count: 1 },
       apply: (hs, mods) => {
         mods.phoenix = true;
         for (const h of hs) { h.maxHp += 2; h.hp = h.maxHp; }
       }
     }
   ];
+  const stackableIds = new Set(['item-whetstone', 'item-aegis', 'item-clover', 'item-crystal', 'item-tome']);
   const itemPool = allItems.filter(
-    (it) => !ownedItemIds.includes(it.id) || it.id === 'item-whetstone' || it.id === 'item-aegis'
+    (it) => !ownedItemIds.includes(it.id) || stackableIds.has(it.id)
   );
 
   // Always try to offer at least 1 promotion and 1 item for interesting build choices

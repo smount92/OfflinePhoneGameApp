@@ -85,6 +85,17 @@ import {
   SPIRE_CLASSES,
   SPIRE_EVENTS
 } from '../src/lib/roguelike/spireAscent';
+import {
+  buildStructureOnHex,
+  computeFactionIncome,
+  createInitialImperialMods,
+  createRealmMap,
+  DOCTRINE_CATALOG,
+  endPlayerTurn,
+  getNeighbors,
+  moveUnit,
+  recruitUnitOnHex
+} from '../src/lib/roguelike/hexDominion';
 
 function countAllCards(piles: Record<string, { cards: unknown[] }>): number {
   return Object.values(piles).reduce((sum, p) => sum + p.cards.length, 0);
@@ -455,5 +466,37 @@ describe('New Puzzle Engines (Water Sort, Neon Pipes, Word Guess)', () => {
     expect(spawnSpireEncounter(6, 'midboss')[0].boss).toBe(true);
     expect(spawnSpireEncounter(12, 'boss')[0].boss).toBe(true);
     expect(drawRewardCards(3, 'defect').length).toBe(3);
+  });
+
+  it('runs Hex Dominion territory map, recruiting, merging, conquest, and AI turns', () => {
+    const mods = createInitialImperialMods();
+    DOCTRINE_CATALOG[0].apply(mods); // Blitzkrieg (+1 move)
+    expect(mods.moveBonus).toBe(1);
+
+    const g = createRealmMap(1, mods);
+    expect(Object.keys(g.cells).length).toBeGreaterThan(25);
+    const playerHexes = Object.values(g.cells).filter((c) => c.owner === 1);
+    expect(playerHexes.length).toBeGreaterThanOrEqual(3);
+
+    const inc = computeFactionIncome(g, 1);
+    expect(inc.gross).toBeGreaterThan(0);
+
+    const emptyHex = playerHexes.find((c) => c.building === 'none')!;
+    expect(buildStructureOnHex(g, 1, emptyHex.key, 'farm')).toBe(true);
+    expect(emptyHex.building).toBe('farm');
+
+    const cap = playerHexes.find((c) => c.building === 'capital')!;
+    expect(recruitUnitOnHex(g, 1, cap.key, 1)).toBe(true);
+    expect(cap.unitTier).toBe(1);
+
+    // Move to adjacent neutral hex if available
+    const neutralNbr = getNeighbors(g.cells, cap).find((n) => n.owner === 0);
+    if (neutralNbr) {
+      expect(moveUnit(g, cap.key, neutralNbr.key)).toBe(true);
+      expect(neutralNbr.owner).toBe(1);
+    }
+
+    endPlayerTurn(g);
+    expect(g.turn).toBe(2);
   });
 });

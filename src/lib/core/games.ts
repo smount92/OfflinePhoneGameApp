@@ -138,12 +138,22 @@ export const GAMES: GameMeta[] = [
     icon: '◑'
   },
   {
+    id: 'hexdominion',
+    name: 'Hex Dominion',
+    shortName: 'Dominion',
+    family: 'roguelike',
+    tagline: 'Hex territory conquest & doctrines',
+    icon: '⬡',
+    banner: './art/banner-hex-dominion.jpg'
+  },
+  {
     id: 'jokerpoker',
     name: 'Joker Poker',
     shortName: 'Joker',
     family: 'roguelike',
     tagline: 'Balatro-style poker deckbuilder',
-    icon: '🃏'
+    icon: '🃏',
+    banner: './art/banner-joker-poker.jpg'
   },
   {
     id: 'dicetactics',
@@ -151,23 +161,26 @@ export const GAMES: GameMeta[] = [
     shortName: 'Dice',
     family: 'roguelike',
     tagline: '5-hero tactical dice battler',
-    icon: '⚅'
+    icon: '⚅',
+    banner: './art/banner-dice-tactics.jpg'
   },
   {
     id: 'spire',
     name: 'Spire Ascent',
     shortName: 'Spire',
     family: 'roguelike',
-    tagline: 'Branching map card roguelike',
-    icon: '▲'
+    tagline: '3-class 12-floor card roguelike',
+    icon: '▲',
+    banner: './art/banner-spire-ascent.jpg'
   },
   {
     id: 'swarm',
     name: 'Swarm Survival',
     shortName: 'Swarm',
     family: 'roguelike',
-    tagline: 'Auto-fire roguelite horde survival',
-    icon: '✦'
+    tagline: 'Deckbuild bullet-heaven survivor',
+    icon: '✦',
+    banner: './art/banner-swarm.jpg'
   },
   {
     id: 'slither',
@@ -353,6 +366,7 @@ export function getRuleKeyAndLabel<K extends GameId>(
         label: r.mode === '2p' ? '2P Pass & Play' : `AI (${r.aiLevel})`
       };
     }
+    case 'hexdominion':
     case 'jokerpoker':
     case 'dicetactics':
     case 'spire':

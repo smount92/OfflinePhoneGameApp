@@ -151,11 +151,22 @@
       xpVal: number;
       dmg: number;
       boss: boolean;
+      ranged?: boolean;
+      shootCd?: number;
       bossName?: string;
       burnTimer: number;
       burnDps: number;
       chillTimer: number;
       hitFlash: number;
+    }
+    interface EnemyBullet {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      r: number;
+      dmg: number;
+      life: number;
     }
     interface Projectile {
       x: number;
@@ -185,7 +196,10 @@
 
     let nextEnemyId = 1;
     const enemies: Enemy[] = [];
+    const enemyBullets: EnemyBullet[] = [];
     const projectiles: Projectile[] = [];
+    let siphonCd = 0;
+    let critHealCd = 0;
     const pools: LavaPool[] = [];
     const wells: VoidWell[] = [];
     const arcs: Arc[] = [];
@@ -291,10 +305,20 @@
 
       if (isCrit) {
         addFloat(e.x, e.y, `${Math.round(finalDmg)}!`, '#facc15', true);
-        if (!suppressCritProc && build.tags.crit >= 4) {
+        if (!suppressCritProc && build.tags.crit >= 4 && critHealCd <= 0) {
+          critHealCd = 0.85;
           healHero(2);
+          const ang = Math.atan2(e.y - hero.y, e.x - hero.x);
+          projectiles.push({
+            x: hero.x, y: hero.y, vx: Math.cos(ang) * 520, vy: Math.sin(ang) * 520,
+            r: 4, dmg: 16, life: 0.9, kind: 'bolt', color: '#f43f5e',
+            pierce: 2, bounces: 0, hitIds: new Set(), age: 0, angle: ang
+          });
         }
-        if (build.vampiric > 0) healHero(1.2 * build.vampiric);
+        if (build.vampiric > 0 && siphonCd <= 0) {
+          siphonCd = 0.48;
+          healHero(1.4 + 0.85 * build.vampiric);
+        }
       } else if (Math.random() < 0.35 || e.boss) {
         const col = element === 'pyro' ? '#fb923c' : element === 'frost' ? '#38bdf8' : element === 'void' ? '#c084fc' : '#f8fafc';
         addFloat(e.x, e.y, `${Math.round(finalDmg)}`, col);
@@ -313,7 +337,10 @@
           bestKills = kills;
           try { localStorage.setItem('pocket-swarm-best', String(bestKills)); } catch { /* ignore */ }
         }
-        if (build.vampiric > 0) healHero(1.5 * build.vampiric);
+        if (build.vampiric > 0 && siphonCd <= 0) {
+          siphonCd = 0.48;
+          healHero(1.6 + 0.9 * build.vampiric);
+        }
         spawnParticles(e.x, e.y, e.color, e.boss ? 22 : 6, e.boss ? 220 : 100);
 
         // Pyro 4 / Frostfire death explosion
@@ -394,6 +421,12 @@
     function onKeyDown(e: KeyboardEvent) { keys.add(e.key.toLowerCase()); }
     function onKeyUp(e: KeyboardEvent) { keys.delete(e.key.toLowerCase()); }
 
+    function onVisibilityChange() {
+      if (document.hidden && !gameOver && !draftState) {
+        showBuildDrawer = true;
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -418,7 +451,10 @@
     function spawnEnemy(isBoss = false) {
       const a = Math.random() * Math.PI * 2;
       const dist = Math.max(width, height) * 0.62 + 70;
-      const scale = 1 + timeAlive / 42;
+      // Exponential late-game escalation so builds stay tense past 90s
+      const scale = 1 + timeAlive / 34 + Math.pow(Math.max(0, timeAlive - 70) / 52, 1.75);
+      const dmgScale = 1 + timeAlive / 95;
+      const spdScale = Math.min(1.45, 1 + timeAlive / 360);
       if (isBoss) {
         const name = BOSS_NAMES[bossCount % BOSS_NAMES.length];
         bossCount++;
@@ -429,36 +465,45 @@
           x: hero.x + Math.cos(a) * dist,
           y: hero.y + Math.sin(a) * dist,
           r: 26,
-          hp: 260 * scale,
-          maxHp: 260 * scale,
-          speed: 82,
+          hp: 340 * scale,
+          maxHp: 340 * scale,
+          speed: 88 * spdScale,
           color: '#ef4444',
           xpVal: 25,
-          dmg: 22,
+          dmg: 26 * dmgScale,
           boss: true,
+          shootCd: 3.2,
           bossName: name,
           burnTimer: 0, burnDps: 0, chillTimer: 0, hitFlash: 0
         });
         return;
       }
       const roll = Math.random();
-      if (roll < 0.58) {
+      if (timeAlive >= 40 && roll > 0.88) {
+        // Ranged Void Spitter — fires plasma orbs you must dodge!
         enemies.push({
           id: nextEnemyId++, x: hero.x + Math.cos(a) * dist, y: hero.y + Math.sin(a) * dist,
-          r: 11, hp: 20 * scale, maxHp: 20 * scale, speed: 74 + Math.random() * 18,
-          color: '#38bdf8', xpVal: 2, dmg: 10, boss: false, burnTimer: 0, burnDps: 0, chillTimer: 0, hitFlash: 0
+          r: 13, hp: 34 * scale, maxHp: 34 * scale, speed: 68 * spdScale,
+          color: '#f43f5e', xpVal: 6, dmg: 14 * dmgScale, boss: false, ranged: true, shootCd: 2.2,
+          burnTimer: 0, burnDps: 0, chillTimer: 0, hitFlash: 0
         });
-      } else if (roll < 0.85) {
+      } else if (roll < 0.56) {
         enemies.push({
           id: nextEnemyId++, x: hero.x + Math.cos(a) * dist, y: hero.y + Math.sin(a) * dist,
-          r: 9, hp: 13 * scale, maxHp: 13 * scale, speed: 114 + Math.random() * 15,
-          color: '#fb923c', xpVal: 3, dmg: 9, boss: false, burnTimer: 0, burnDps: 0, chillTimer: 0, hitFlash: 0
+          r: 11, hp: 22 * scale, maxHp: 22 * scale, speed: (76 + Math.random() * 18) * spdScale,
+          color: '#38bdf8', xpVal: 2, dmg: 12 * dmgScale, boss: false, burnTimer: 0, burnDps: 0, chillTimer: 0, hitFlash: 0
+        });
+      } else if (roll < 0.82) {
+        enemies.push({
+          id: nextEnemyId++, x: hero.x + Math.cos(a) * dist, y: hero.y + Math.sin(a) * dist,
+          r: 9, hp: 15 * scale, maxHp: 15 * scale, speed: (118 + Math.random() * 18) * spdScale,
+          color: '#fb923c', xpVal: 3, dmg: 11 * dmgScale, boss: false, burnTimer: 0, burnDps: 0, chillTimer: 0, hitFlash: 0
         });
       } else {
         enemies.push({
           id: nextEnemyId++, x: hero.x + Math.cos(a) * dist, y: hero.y + Math.sin(a) * dist,
-          r: 16, hp: 56 * scale, maxHp: 56 * scale, speed: 56,
-          color: '#a855f7', xpVal: 7, dmg: 16, boss: false, burnTimer: 0, burnDps: 0, chillTimer: 0, hitFlash: 0
+          r: 16, hp: 64 * scale, maxHp: 64 * scale, speed: 60 * spdScale,
+          color: '#a855f7', xpVal: 7, dmg: 19 * dmgScale, boss: false, burnTimer: 0, burnDps: 0, chillTimer: 0, hitFlash: 0
         });
       }
     }
@@ -484,6 +529,8 @@
       if (!paused) {
         timeAlive += dt;
         elapsedSec = Math.floor(timeAlive);
+        if (siphonCd > 0) siphonCd -= dt;
+        if (critHealCd > 0) critHealCd -= dt;
         if (hero.hurtFlash > 0) hero.hurtFlash -= dt;
         if (hero.shake > 0) hero.shake = Math.max(0, hero.shake - dt * 28);
 
@@ -835,6 +882,25 @@
             e.x += (dx / d) * e.speed * slowFactor * dt;
             e.y += (dy / d) * e.speed * slowFactor * dt;
           }
+          // Boss & Ranged Spitter plasma bullets
+          if ((e.boss || e.ranged) && e.shootCd !== undefined && d < 420) {
+            e.shootCd -= dt;
+            if (e.shootCd <= 0) {
+              if (e.boss) {
+                e.shootCd = 3.5;
+                const bolts = 8;
+                const baseA = Math.atan2(dy, dx);
+                for (let k = 0; k < bolts; k++) {
+                  const ba = baseA + (Math.PI * 2 * k) / bolts;
+                  enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ba) * 195, vy: Math.sin(ba) * 195, r: 6, dmg: e.dmg * 0.55, life: 3.0 });
+                }
+              } else {
+                e.shootCd = 2.8;
+                const ba = Math.atan2(dy, dx);
+                enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(ba) * 215, vy: Math.sin(ba) * 215, r: 5, dmg: e.dmg * 0.75, life: 2.6 });
+              }
+            }
+          }
           if (d < e.r + 14) {
             const rawHit = e.dmg * dt * 2.1 * (1 - build.armor);
             if (build.shield > 0) {
@@ -933,6 +999,36 @@
             const pullSpeed = g.magnetAll ? 580 : 370;
             g.x += (dx / d) * pullSpeed * dt;
             g.y += (dy / d) * pullSpeed * dt;
+          }
+        }
+
+        // Update Enemy Plasma Bullets
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+          const eb = enemyBullets[i];
+          eb.x += eb.vx * dt;
+          eb.y += eb.vy * dt;
+          eb.life -= dt;
+          if (eb.life <= 0) { enemyBullets.splice(i, 1); continue; }
+          if (Math.hypot(eb.x - hero.x, eb.y - hero.y) < eb.r + 13) {
+            enemyBullets.splice(i, 1);
+            const dmgTaken = eb.dmg * (1 - build.armor);
+            if (build.shield > 0) {
+              const abs = Math.min(build.shield, dmgTaken);
+              build.shield -= abs;
+              build.hp -= dmgTaken - abs;
+            } else {
+              build.hp -= dmgTaken;
+            }
+            hero.hurtFlash = 0.16;
+            haptics.tap();
+            if (build.hp <= 0) {
+              build.hp = 0;
+              gameOver = true;
+              haptics.illegal();
+              sound.illegal();
+              onScoreRecord?.(kills, timeAlive >= 120);
+              break;
+            }
           }
         }
 
@@ -1072,6 +1168,17 @@
           ctx!.lineWidth = 3.5;
           ctx!.stroke();
         }
+      }
+
+      // Enemy Plasma Bullets
+      for (const eb of enemyBullets) {
+        ctx!.fillStyle = '#f43f5e';
+        ctx!.beginPath();
+        ctx!.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+        ctx!.fill();
+        ctx!.strokeStyle = '#fecdd3';
+        ctx!.lineWidth = 2;
+        ctx!.stroke();
       }
 
       // Projectiles
@@ -1222,6 +1329,7 @@
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       canvas?.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
@@ -1262,9 +1370,9 @@
 
     <div class="swarm-hud">
       <button class="s-pill build-btn" onclick={() => (showBuildDrawer = !showBuildDrawer)}>
-        Lv.{level} · Deck ({build.cards.length})
+        ⏸ Build ({build.cards.length})
       </button>
-      <div class="s-pill">{formatSec(elapsedSec)}</div>
+      <div class="s-pill">Lv.{level} · {formatSec(elapsedSec)}</div>
       <div class="s-pill">☠ {kills}</div>
       <div class="s-pill muted">Best {bestKills}</div>
     </div>
@@ -1310,7 +1418,12 @@
                 <div class="up-body">
                   <div class="up-top-row">
                     <strong>{card.title}</strong>
-                    <span class="rar-tag">{card.rarity.toUpperCase()}</span>
+                    <div style="display:flex;gap:4px;align-items:center;">
+                      {#if (build.cards.find((c) => c.id === card.id)?.count ?? 0) > 0}
+                        <span class="stack-tag">×{(build.cards.find((c) => c.id === card.id)?.count ?? 0) + 1} STACKS</span>
+                      {/if}
+                      <span class="rar-tag">{card.rarity.toUpperCase()}</span>
+                    </div>
                   </div>
                   <span class="up-desc">{card.desc}</span>
                   <div class="tag-row">
@@ -1341,8 +1454,19 @@
             <span>DMG {Math.round(build.dmgMult * 100)}%</span>
             <span>CRIT {Math.round(build.critChance * 100)}%</span>
             <span>CD {Math.round(build.cooldownMult * 100)}%</span>
+            <span>ARM {Math.round(build.armor * 100)}%</span>
+            <span>+PROJ {build.bonusProjectiles}</span>
             <span>HP {Math.ceil(build.hp)}/{build.maxHp}</span>
           </div>
+          {#if build.cards.length > 0}
+            <div class="cards-stack-list">
+              {#each build.cards as c (c.id)}
+                <span class="card-stack-chip" style:border-color={RARITY_COLOR[c.rarity]}>
+                  {c.icon} {c.title}{#if c.count > 1} <strong>×{c.count}</strong>{/if}
+                </span>
+              {/each}
+            </div>
+          {/if}
           <div class="syn-list">
             {#each activeSynergies as s (s.meta.tag)}
               <div class="syn-detail">
@@ -1351,7 +1475,11 @@
               </div>
             {/each}
           </div>
-          <button class="pill-btn primary" onclick={() => (showBuildDrawer = false)}>Resume Run</button>
+          <div style="display:flex;gap:8px;">
+            <button class="pill-btn" style="flex:1" onclick={backToClassSelect}>Classes</button>
+            <button class="pill-btn" style="flex:1" onclick={() => startRun(selectedClassId!)}>Restart</button>
+            <button class="pill-btn primary" style="flex:1.4" onclick={() => (showBuildDrawer = false)}>▶ Resume</button>
+          </div>
         </div>
       </div>
     {/if}
@@ -1762,4 +1890,31 @@
   .go-stats > div { display: flex; flex-direction: column; }
   .go-stats span { font-size: 11px; color: var(--text-muted); }
   .go-stats strong { font-size: 20px; }
+
+  .stack-tag {
+    font-size: 9.5px;
+    font-weight: 900;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.22);
+    color: #86efac;
+    border: 1px solid rgba(34, 197, 94, 0.45);
+  }
+
+  .cards-stack-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-height: 92px;
+    overflow-y: auto;
+  }
+
+  .card-stack-chip {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid;
+  }
 </style>

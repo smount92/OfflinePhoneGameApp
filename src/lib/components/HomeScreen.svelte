@@ -144,11 +144,15 @@
     {#if filter === 'all' || filter === 'roguelike'}
       <section class="group">
         <h2 class="h-roguelike">♛ Deep Roguelikes</h2>
-        <div class="game-grid">
+        <div class="rogue-grid">
           {#each roguelikes as game (game.id)}
-            <div class="game-card fam-roguelike">
-              <button class="card-main" onclick={() => onSelectGame(game.id)}>
-                <div class="card-top">
+            <div class="rogue-banner-card">
+              <button class="rogue-banner-btn" onclick={() => onSelectGame(game.id)}>
+                {#if game.banner}
+                  <img class="banner-img" src={game.banner} alt={game.name} loading="lazy" />
+                {/if}
+                <div class="banner-scrim"></div>
+                <div class="banner-top">
                   <span class="icon-badge roguelike">{game.icon}</span>
                   <span
                     class={['star-btn', favSet.has(game.id) && 'starred']}
@@ -159,8 +163,10 @@
                     aria-label="Toggle favorite"
                   >{favSet.has(game.id) ? '★' : '☆'}</span>
                 </div>
-                <div class="game-name">{game.name}</div>
-                <div class="game-tag">{game.tagline}</div>
+                <div class="banner-bottom">
+                  <div class="game-name">{game.name}</div>
+                  <div class="game-tag">{game.tagline}</div>
+                </div>
               </button>
             </div>
           {/each}
@@ -554,5 +560,88 @@
     color: var(--text-muted);
     text-align: right;
     background: rgba(255, 255, 255, 0.02);
+  }
+
+  .rogue-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 10px;
+  }
+
+  .rogue-banner-card {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1.5px solid rgba(168, 85, 247, 0.42);
+    background: var(--surface-2);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
+    transition: transform 110ms ease, border-color 140ms ease;
+  }
+  .rogue-banner-card:active {
+    transform: scale(0.97);
+    border-color: #facc15;
+  }
+
+  .rogue-banner-btn {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: left;
+    background: transparent;
+    border: none;
+    overflow: hidden;
+  }
+
+  .banner-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+  }
+
+  .banner-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(6, 9, 20, 0.25) 0%, rgba(6, 9, 20, 0.55) 55%, rgba(6, 9, 20, 0.94) 100%);
+    z-index: 1;
+  }
+
+  .banner-top,
+  .banner-bottom {
+    position: relative;
+    z-index: 2;
+  }
+
+  .banner-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .banner-top .star-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: rgba(6, 9, 20, 0.62);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.92;
+  }
+
+  .banner-bottom .game-name {
+    color: #fff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+  }
+
+  .banner-bottom .game-tag {
+    color: rgba(226, 232, 240, 0.88);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
   }
 </style>

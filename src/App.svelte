@@ -77,6 +77,7 @@
   import JokerPokerBoard from './lib/components/JokerPokerBoard.svelte';
   import DiceTacticsBoard from './lib/components/DiceTacticsBoard.svelte';
   import SpireAscentBoard from './lib/components/SpireAscentBoard.svelte';
+  import HexDominionBoard from './lib/components/HexDominionBoard.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import StatsScreen from './lib/components/StatsScreen.svelte';
   import NewGameModal from './lib/components/NewGameModal.svelte';
@@ -809,6 +810,8 @@
           <DiceTacticsBoard onScoreRecord={handleArcadeScore} />
         {:else if activeGameId === 'spire'}
           <SpireAscentBoard onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'hexdominion'}
+          <HexDominionBoard onScoreRecord={handleArcadeScore} />
         {/if}
 
         {#if currentSave.status === 'won'}

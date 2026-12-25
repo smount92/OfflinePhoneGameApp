@@ -15,6 +15,7 @@
   let bestScore = $state(0);
   let leaderboard = $state<{ name: string; score: number; isPlayer: boolean; color: string }[]>([]);
   let roundOver = $state(false);
+  let paused = $state(false);
   let finalRank = $state(1);
   let restartTrigger = $state(0);
 
@@ -50,6 +51,7 @@
 
   function restartGame() {
     roundOver = false;
+    paused = false;
     timeLeft = 90;
     playerScore = 0;
     restartTrigger++;
@@ -134,6 +136,7 @@
     let moveY = 0;
 
     function onPointerDown(e: PointerEvent) {
+      if (paused || roundOver) return;
       if (joyId === null) {
         joyId = e.pointerId;
         const rect = canvas!.getBoundingClientRect();
@@ -182,10 +185,15 @@
       }
     }
 
+    function onVisibilityChange() {
+      if (document.hidden && !roundOver) paused = true;
+    }
+
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     let camX = CITY / 2;
     let camY = CITY / 2;
@@ -199,7 +207,7 @@
       const dt = Math.min(0.04, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (!roundOver) {
+      if (!roundOver && !paused) {
         remaining = Math.max(0, remaining - dt);
         timeLeft = Math.ceil(remaining);
 
@@ -406,6 +414,7 @@
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   });
 </script>
@@ -414,7 +423,19 @@
   <canvas class="hole-canvas" bind:this={canvas}></canvas>
 
   <div class="hud-top-left">
-    <div class="stat-pill timer">⏱ {timeLeft}s</div>
+    <div class="hud-row">
+      {#if !roundOver}
+        <button
+          class="pause-pill"
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={() => (paused = !paused)}
+          aria-label={paused ? 'Resume game' : 'Pause game'}
+        >
+          ⏸
+        </button>
+      {/if}
+      <div class="stat-pill timer">⏱ {timeLeft}s</div>
+    </div>
     <div class="stat-pill">Score <strong>{playerScore}</strong></div>
     <div class="stat-pill muted">Best {bestScore}</div>
   </div>
@@ -429,6 +450,18 @@
       </div>
     {/each}
   </div>
+
+  {#if paused && !roundOver}
+    <div class="gameover-overlay">
+      <div class="gameover-card">
+        <h2>Paused</h2>
+        <div class="pause-actions">
+          <button class="pill-btn primary" onclick={() => (paused = false)}>▶ Resume</button>
+          <button class="pill-btn" onclick={restartGame}>↻ Restart</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 
   {#if roundOver}
     <div class="gameover-overlay">
@@ -468,6 +501,31 @@
     flex-direction: column;
     gap: 5px;
     pointer-events: none;
+  }
+
+  .hud-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pause-pill {
+    pointer-events: auto;
+    background: rgba(8, 12, 22, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 10px;
+    padding: 4px 9px;
+    font-size: 12px;
+    line-height: 1.2;
+    color: #f8fafc;
+    cursor: pointer;
+  }
+
+  .pause-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .stat-pill {

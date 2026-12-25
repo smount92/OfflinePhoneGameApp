@@ -37,6 +37,7 @@
   let lines = $state(0);
   let level = $state(1);
   let gameOver = $state(false);
+  let paused = $state(false);
 
   let bag: number[] = [];
   function drawKind(): number {
@@ -85,6 +86,7 @@
     holdKind = null;
     canHold = true;
     gameOver = false;
+    paused = false;
     nextKind = drawKind();
     spawn(drawKind());
   }
@@ -97,7 +99,7 @@
   });
 
   function moveH(dc: number) {
-    if (!curPiece || gameOver) return;
+    if (!curPiece || gameOver || paused) return;
     if (fits(curPiece.cells, curPiece.r, curPiece.c + dc)) {
       curPiece = { ...curPiece, c: curPiece.c + dc };
       haptics.tap();
@@ -105,7 +107,7 @@
   }
 
   function rotateCW() {
-    if (!curPiece || gameOver) return;
+    if (!curPiece || gameOver || paused) return;
     const rotated = curPiece.cells.map(([r, c]) => [c, 3 - r] as [number, number]);
     for (const kick of [0, -1, 1, -2, 2]) {
       if (fits(rotated, curPiece.r, curPiece.c + kick)) {
@@ -160,7 +162,7 @@
   }
 
   function stepDown() {
-    if (!curPiece || gameOver) return;
+    if (!curPiece || gameOver || paused) return;
     if (fits(curPiece.cells, curPiece.r + 1, curPiece.c)) {
       curPiece = { ...curPiece, r: curPiece.r + 1 };
     } else {
@@ -169,7 +171,7 @@
   }
 
   function hardDrop() {
-    if (!curPiece || gameOver) return;
+    if (!curPiece || gameOver || paused) return;
     const dropDist = ghostRow - curPiece.r;
     score += dropDist * 2;
     curPiece = { ...curPiece, r: ghostRow };
@@ -177,7 +179,7 @@
   }
 
   function doHold() {
-    if (!curPiece || !canHold || gameOver) return;
+    if (!curPiece || !canHold || gameOver || paused) return;
     const prevHold = holdKind;
     holdKind = curPiece.kind;
     canHold = false;
@@ -188,7 +190,7 @@
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (gameOver) return;
+    if (gameOver || paused) return;
     if (e.key === 'ArrowLeft' || e.key === 'a') moveH(-1);
     else if (e.key === 'ArrowRight' || e.key === 'd') moveH(1);
     else if (e.key === 'ArrowUp' || e.key === 'w') rotateCW();
@@ -198,7 +200,15 @@
   }
 
   $effect(() => {
-    if (gameOver) return;
+    function onVisibilityChange() {
+      if (document.hidden && !gameOver) paused = true;
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  });
+
+  $effect(() => {
+    if (gameOver || paused) return;
     const intervalMs = Math.max(120, 680 - (level - 1) * 55);
     const id = setInterval(stepDown, intervalMs);
     return () => clearInterval(id);
@@ -245,6 +255,15 @@
     <div class="t-pill">Lv.{level} · {lines}L</div>
     <div class="t-pill muted">Best {bestScore}</div>
     <button class="t-pill" onclick={doHold}>Hold</button>
+    {#if !gameOver}
+      <button
+        class="t-pill pause-btn"
+        onclick={() => (paused = !paused)}
+        aria-label={paused ? 'Resume game' : 'Pause game'}
+      >
+        ⏸
+      </button>
+    {/if}
   </div>
 
   <div class="tetro-stage">
@@ -256,6 +275,18 @@
         ></div>
       {/each}
     </div>
+
+    {#if paused && !gameOver}
+      <div class="over-mask">
+        <div class="gameover-card">
+          <h2>Paused</h2>
+          <div class="pause-actions">
+            <button class="pill-btn primary" onclick={() => (paused = false)}>▶ Resume</button>
+            <button class="pill-btn" onclick={startNew}>↻ Restart</button>
+          </div>
+        </div>
+      </div>
+    {/if}
 
     {#if gameOver}
       <div class="over-mask">
@@ -377,4 +408,28 @@
 
   .over-mask h2 { margin: 0; font-size: 22px; }
   .over-mask p { margin: 0; color: var(--text-muted); font-size: 13px; }
+
+  .pause-btn {
+    cursor: pointer;
+    color: var(--text);
+  }
+
+  .gameover-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px 16px;
+    width: calc(100% - 24px);
+    max-width: 240px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .pause-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
 </style>

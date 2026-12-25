@@ -15,6 +15,7 @@
   let wave = $state(1);
   let lives = $state(3);
   let gameOver = $state(false);
+  let paused = $state(false);
   let restartTrigger = $state(0);
 
   function restart() {
@@ -22,6 +23,7 @@
     wave = 1;
     lives = 3;
     gameOver = false;
+    paused = false;
     restartTrigger++;
   }
 
@@ -96,14 +98,18 @@
       const rect = canvas!.getBoundingClientRect();
       targetX = Math.max(24, Math.min(width - 24, clientX - rect.left));
     }
-    function onPointerDown(e: PointerEvent) { dragging = true; updateTarget(e.clientX); }
-    function onPointerMove(e: PointerEvent) { if (dragging || e.pointerType === 'mouse') updateTarget(e.clientX); }
+    function onPointerDown(e: PointerEvent) { if (paused || gameOver) return; dragging = true; updateTarget(e.clientX); }
+    function onPointerMove(e: PointerEvent) { if (paused || gameOver) return; if (dragging || e.pointerType === 'mouse') updateTarget(e.clientX); }
     function onPointerUp() { dragging = false; }
+    function onVisibilityChange() {
+      if (document.hidden && !gameOver) paused = true;
+    }
 
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     let lastTime = performance.now();
     let rafId = 0;
@@ -113,7 +119,7 @@
       lastTime = now;
       const playerY = height - 48;
 
-      if (!gameOver) {
+      if (!gameOver && !paused) {
         playerX += (targetX - playerX) * 0.24;
         if (tripleTimer > 0) tripleTimer -= dt;
         if (rapidTimer > 0) rapidTimer -= dt;
@@ -286,6 +292,7 @@
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   });
 </script>
@@ -298,7 +305,29 @@
     <div class="i-pill">Score <strong>{score}</strong></div>
     <div class="i-pill">{'♥'.repeat(Math.max(0, lives))}</div>
     <div class="i-pill muted">Best {bestScore}</div>
+    {#if !gameOver}
+      <button
+        class="i-pill pause-pill"
+        onpointerdown={(e) => e.stopPropagation()}
+        onclick={() => (paused = !paused)}
+        aria-label={paused ? 'Resume game' : 'Pause game'}
+      >
+        ⏸
+      </button>
+    {/if}
   </div>
+
+  {#if paused && !gameOver}
+    <div class="over-mask">
+      <div class="over-card">
+        <h2>Paused</h2>
+        <div class="pause-actions">
+          <button class="pill-btn primary" onclick={() => (paused = false)}>▶ Resume</button>
+          <button class="pill-btn" onclick={restart}>↻ Restart</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 
   {#if gameOver}
     <div class="over-mask">
@@ -374,4 +403,15 @@
 
   .over-card h2 { margin: 0; font-size: 24px; }
   .over-card p { margin: 0; color: var(--text-muted); }
+
+  .pause-pill {
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .pause-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
 </style>

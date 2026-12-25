@@ -13,11 +13,13 @@
   let score = $state(0);
   let bestScore = $state(0);
   let phase = $state<'ready' | 'playing' | 'dead'>('ready');
+  let paused = $state(false);
   let restartTrigger = $state(0);
 
   function restart() {
     score = 0;
     phase = 'ready';
+    paused = false;
     restartTrigger++;
   }
 
@@ -75,7 +77,7 @@
     let scrollX = 0;
 
     function flap() {
-      if (phase === 'dead') return;
+      if (phase === 'dead' || paused) return;
       if (phase === 'ready') phase = 'playing';
       birdVy = -355;
       for (let i = 0; i < 6; i++) {
@@ -101,15 +103,20 @@
 
     function onPointerDown() { flap(); }
     function onKeyDown(e: KeyboardEvent) {
+      if (paused) return;
       if (e.code === 'Space' || e.key === 'ArrowUp') {
         e.preventDefault();
         if (phase === 'dead') restart();
         else flap();
       }
     }
+    function onVisibilityChange() {
+      if (document.hidden && phase !== 'dead') paused = true;
+    }
 
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     let lastTime = performance.now();
     let rafId = 0;
@@ -118,7 +125,8 @@
       const dt = Math.min(0.035, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (phase === 'ready') {
+      if (!paused) {
+        if (phase === 'ready') {
         birdY = height * 0.45 + Math.sin(now * 0.005) * 12;
         scrollX += 60 * dt;
       } else if (phase === 'playing') {
@@ -169,6 +177,7 @@
         sparks[i].y += sparks[i].vy * dt;
         sparks[i].life -= dt * 3;
         if (sparks[i].life <= 0) sparks.splice(i, 1);
+      }
       }
 
       // ================= RENDER =================
@@ -249,6 +258,7 @@
       ro.disconnect();
       canvas?.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   });
 </script>
@@ -258,8 +268,31 @@
 
   <div class="big-score">{score}</div>
 
-  {#if phase === 'ready'}
+  {#if phase !== 'dead'}
+    <button
+      class="pause-pill"
+      onpointerdown={(e) => e.stopPropagation()}
+      onclick={() => (paused = !paused)}
+      aria-label={paused ? 'Resume game' : 'Pause game'}
+    >
+      ⏸
+    </button>
+  {/if}
+
+  {#if phase === 'ready' && !paused}
     <div class="tap-prompt">TAP ANYWHERE TO FLY</div>
+  {/if}
+
+  {#if paused && phase !== 'dead'}
+    <div class="over-mask">
+      <div class="over-card">
+        <h2>Paused</h2>
+        <div class="pause-actions">
+          <button class="pill-btn primary" onclick={() => (paused = false)}>▶ Resume</button>
+          <button class="pill-btn" onclick={restart}>↻ Restart</button>
+        </div>
+      </div>
+    </div>
   {/if}
 
   {#if phase === 'dead'}
@@ -361,4 +394,25 @@
   .go-stats > div { display: flex; flex-direction: column; }
   .go-stats span { font-size: 11px; color: var(--text-muted); }
   .go-stats strong { font-size: 20px; }
+
+  .pause-pill {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    background: rgba(8, 12, 22, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 13px;
+    color: #f8fafc;
+    cursor: pointer;
+    z-index: 10;
+  }
+
+  .pause-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
 </style>

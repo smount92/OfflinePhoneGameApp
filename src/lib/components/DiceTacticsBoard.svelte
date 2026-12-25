@@ -8,6 +8,7 @@
     generateDiceRewards,
     MAX_DICE_WAVES,
     spawnEnemyWave,
+    type DiceDifficulty,
     type DiceEnemy,
     type DiceHero,
     type DiceItem,
@@ -24,6 +25,7 @@
   let { onScoreRecord }: Props = $props();
 
   let wave = $state(1);
+  let difficulty = $state<DiceDifficulty>('normal');
   let heroes = $state<DiceHero[]>([]);
   let enemies = $state<DiceEnemy[]>([]);
   let items = $state<DiceItem[]>([]);
@@ -87,13 +89,14 @@
     rollUnlockedDice();
   }
 
-  function startNewRun() {
+  function startNewRun(diff: DiceDifficulty = difficulty) {
+    difficulty = diff;
     wave = 1;
     mana = 0;
     items = [];
     mods = createInitialRunMods();
     heroes = createStartingParty();
-    enemies = spawnEnemyWave(1, heroes);
+    enemies = spawnEnemyWave(1, heroes, difficulty);
     inspectedHero = null;
     startTurn();
   }
@@ -395,12 +398,18 @@
 
   function chooseReward(r: DiceReward) {
     r.apply(heroes, mods);
-    if (r.item && !items.some((x) => x.id === r.item!.id)) {
-      items = [...items, r.item];
+    if (r.item) {
+      const existing = items.find((x) => x.id === r.item!.id);
+      if (existing) {
+        existing.count += 1;
+        items = [...items];
+      } else {
+        items = [...items, { ...r.item, count: 1 }];
+      }
     }
     wave++;
     heroes = [...heroes];
-    enemies = spawnEnemyWave(wave, heroes);
+    enemies = spawnEnemyWave(wave, heroes, difficulty);
     haptics.drop();
     sound.chime();
     startTurn();
@@ -413,13 +422,21 @@
   <div class="dt-top">
     <div class="dt-pill">Wave <strong>{wave}/{MAX_DICE_WAVES}</strong></div>
     <div class="dt-pill mana">✦ Mana <strong>{mana}</strong></div>
-    <div class="dt-pill">{phase === 'roll' ? `Rerolls: ${rerollsLeft}` : 'Assign Dice'}</div>
+    <button
+      class="dt-pill diff-btn"
+      title="Cycle difficulty (starts new run)"
+      onclick={() => startNewRun(difficulty === 'normal' ? 'hard' : difficulty === 'hard' ? 'nightmare' : 'normal')}
+    >
+      {difficulty === 'nightmare' ? '💀 Nightmare' : difficulty === 'hard' ? '🔥 Hard' : '⚔ Normal'}
+    </button>
   </div>
 
   {#if items.length > 0}
     <div class="items-strip">
       {#each items as it (it.id)}
-        <span class="item-pip" style:border-color={it.color} title={it.desc}>{it.icon} {it.name}</span>
+        <span class="item-pip" style:border-color={it.color} title={it.desc}>
+          {it.icon} {it.name}{#if it.count > 1} <strong>×{it.count}</strong>{/if}
+        </span>
       {/each}
     </div>
   {/if}
@@ -594,7 +611,7 @@
       <div class="over-card">
         <h2>{phase === 'won' ? '🏆 Crimson Dragon Slain!' : 'Party Fallen'}</h2>
         <p>Reached Wave {wave}/{MAX_DICE_WAVES} · {items.length} Party Items</p>
-        <button class="pill-btn primary" onclick={startNewRun}>New Expedition</button>
+        <button class="pill-btn primary" onclick={() => startNewRun(difficulty)}>New Expedition</button>
       </div>
     </div>
   {/if}

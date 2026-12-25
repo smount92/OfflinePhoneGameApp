@@ -15,6 +15,7 @@
   let eatenCount = $state(0);
   let leaderboard = $state<{ name: string; mass: number; isPlayer: boolean; color: string }[]>([]);
   let gameOver = $state(false);
+  let paused = $state(false);
   let eatenBy = $state('');
   let restartTrigger = $state(0);
 
@@ -73,6 +74,7 @@
 
   function restartGame() {
     gameOver = false;
+    paused = false;
     eatenBy = '';
     eatenCount = 0;
     totalMass = 35;
@@ -232,6 +234,7 @@
     let lastEjectReq = ejectRequest;
 
     function onPointerDown(e: PointerEvent) {
+      if (paused || gameOver) return;
       if (steerPointerId === null) {
         steerPointerId = e.pointerId;
         const rect = canvas!.getBoundingClientRect();
@@ -278,8 +281,13 @@
     }
 
     function onKeyDown(e: KeyboardEvent) {
+      if (paused || gameOver) return;
       if (e.code === 'Space') doSplit();
       if (e.code === 'KeyW') doEject();
+    }
+
+    function onVisibilityChange() {
+      if (document.hidden && !gameOver) paused = true;
     }
 
     canvas.addEventListener('pointerdown', onPointerDown);
@@ -287,6 +295,7 @@
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
     window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     let camX = WORLD / 2;
     let camY = WORLD / 2;
@@ -299,16 +308,17 @@
       const dt = Math.min(0.04, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (splitRequest !== lastSplitReq) {
-        lastSplitReq = splitRequest;
-        doSplit();
-      }
-      if (ejectRequest !== lastEjectReq) {
-        lastEjectReq = ejectRequest;
-        doEject();
-      }
+      if (!paused) {
+        if (splitRequest !== lastSplitReq) {
+          lastSplitReq = splitRequest;
+          doSplit();
+        }
+        if (ejectRequest !== lastEjectReq) {
+          lastEjectReq = ejectRequest;
+          doEject();
+        }
 
-      while (foods.length < MAX_FOOD) spawnFood();
+        while (foods.length < MAX_FOOD) spawnFood();
 
       // Update food velocity (ejected pellets)
       for (const f of foods) {
@@ -550,6 +560,7 @@
           }
         }
       }
+      }
 
       // ================= RENDER =================
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -706,6 +717,7 @@
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   });
 </script>
@@ -714,7 +726,19 @@
   <canvas class="arena-canvas" bind:this={canvas}></canvas>
 
   <div class="hud-top-left">
-    <div class="stat-pill">Mass <strong>{totalMass}</strong></div>
+    <div class="hud-row">
+      {#if !gameOver}
+        <button
+          class="pause-pill"
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={() => (paused = !paused)}
+          aria-label={paused ? 'Resume game' : 'Pause game'}
+        >
+          ⏸
+        </button>
+      {/if}
+      <div class="stat-pill">Mass <strong>{totalMass}</strong></div>
+    </div>
     <div class="stat-pill">Eaten <strong>{eatenCount}</strong></div>
     <div class="stat-pill muted">Best {bestMass}</div>
   </div>
@@ -752,6 +776,18 @@
       >
         ⑂ SPLIT
       </button>
+    </div>
+  {/if}
+
+  {#if paused && !gameOver}
+    <div class="gameover-overlay">
+      <div class="gameover-card">
+        <h2>Paused</h2>
+        <div class="pause-actions">
+          <button class="pill-btn primary" onclick={() => (paused = false)}>▶ Resume</button>
+          <button class="pill-btn" onclick={restartGame}>↻ Restart</button>
+        </div>
+      </div>
     </div>
   {/if}
 
@@ -795,6 +831,31 @@
     flex-direction: column;
     gap: 5px;
     pointer-events: none;
+  }
+
+  .hud-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pause-pill {
+    pointer-events: auto;
+    background: rgba(8, 12, 22, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 10px;
+    padding: 4px 9px;
+    font-size: 12px;
+    line-height: 1.2;
+    color: #f8fafc;
+    cursor: pointer;
+  }
+
+  .pause-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .stat-pill {

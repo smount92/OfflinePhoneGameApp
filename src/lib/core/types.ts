@@ -21,7 +21,7 @@ export type PuzzleGameId =
 
 export type BoardGameId = 'connect4' | 'reversi';
 
-export type RoguelikeGameId = 'jokerpoker' | 'dicetactics' | 'spire' | 'swarm';
+export type RoguelikeGameId = 'jokerpoker' | 'dicetactics' | 'spire' | 'swarm' | 'hexdominion';
 
 export type ArcadeGameId =
   | 'slither'
@@ -165,6 +165,7 @@ export interface GameRulesMap {
   jokerpoker: ArcadeRules;
   dicetactics: ArcadeRules;
   spire: ArcadeRules;
+  hexdominion: ArcadeRules;
   slither: ArcadeRules;
   agar: ArcadeRules;
   '2048': ArcadeRules;
@@ -207,6 +208,7 @@ export const DEFAULT_GAME_RULES: GameRulesMap = {
   jokerpoker: { difficulty: 'normal' },
   dicetactics: { difficulty: 'normal' },
   spire: { difficulty: 'normal' },
+  hexdominion: { difficulty: 'normal' },
   slither: { difficulty: 'normal' },
   agar: { difficulty: 'normal' },
   '2048': { difficulty: 'normal' },
@@ -264,4 +266,5 @@ export interface GameMeta {
   family: GameFamily;
   tagline: string;
   icon: string;
+  banner?: string;
 }

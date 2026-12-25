@@ -17,6 +17,7 @@
   let totalSnakes = $state(15);
   let leaderboard = $state<{ name: string; len: number; isPlayer: boolean; color: string }[]>([]);
   let gameOver = $state(false);
+  let paused = $state(false);
   let isBoosting = $state(false);
   let killedBy = $state('');
 
@@ -84,6 +85,7 @@
 
   function restartGame() {
     gameOver = false;
+    paused = false;
     killedBy = '';
     kills = 0;
     score = 10;
@@ -191,6 +193,7 @@
     let keyBoost = false;
 
     function onPointerDown(e: PointerEvent) {
+      if (paused || gameOver) return;
       if (steerPointerId === null) {
         steerPointerId = e.pointerId;
         const rect = canvas!.getBoundingClientRect();
@@ -236,6 +239,7 @@
     }
 
     function onKeyDown(e: KeyboardEvent) {
+      if (paused || gameOver) return;
       if (e.code === 'Space') {
         keyBoost = true;
         isBoosting = true;
@@ -248,12 +252,22 @@
       }
     }
 
+    function onVisibilityChange() {
+      if (document.hidden && !gameOver) {
+        paused = true;
+        isBoosting = false;
+        pointerBoost = false;
+        keyBoost = false;
+      }
+    }
+
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     function snakeRadius(s: Snake): number {
       return Math.min(24, 9.5 + Math.pow(s.mass, 0.36) * 1.15);
@@ -388,8 +402,9 @@
       const dt = Math.min(0.04, (now - lastTime) / 1000);
       lastTime = now;
 
-      // Replenish ambient orbs
-      while (orbs.length < MAX_ORBS) spawnOrb();
+      if (!paused) {
+        // Replenish ambient orbs
+        while (orbs.length < MAX_ORBS) spawnOrb();
 
       // Update snakes
       for (const s of snakes) {
@@ -545,6 +560,7 @@
           isPlayer: s.isPlayer,
           color: s.skin[0]
         }));
+      }
       }
 
       // ================= RENDER =================
@@ -715,6 +731,7 @@
       window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   });
 </script>
@@ -723,7 +740,19 @@
   <canvas class="arena-canvas" bind:this={canvas}></canvas>
 
   <div class="hud-top-left">
-    <div class="stat-pill">Length <strong>{score}</strong></div>
+    <div class="hud-row">
+      {#if !gameOver}
+        <button
+          class="pause-pill"
+          onpointerdown={(e) => e.stopPropagation()}
+          onclick={() => (paused = !paused)}
+          aria-label={paused ? 'Resume game' : 'Pause game'}
+        >
+          ⏸
+        </button>
+      {/if}
+      <div class="stat-pill">Length <strong>{score}</strong></div>
+    </div>
     <div class="stat-pill">Kills <strong>{kills}</strong> · #{rank}/{totalSnakes}</div>
     <div class="stat-pill muted">Best {bestScore}</div>
   </div>
@@ -757,6 +786,18 @@
     >
       ⚡ BOOST
     </button>
+  {/if}
+
+  {#if paused && !gameOver}
+    <div class="gameover-overlay">
+      <div class="gameover-card">
+        <h2>Paused</h2>
+        <div class="pause-actions">
+          <button class="pill-btn primary" onclick={() => (paused = false)}>▶ Resume</button>
+          <button class="pill-btn" onclick={restartGame}>↻ Restart</button>
+        </div>
+      </div>
+    </div>
   {/if}
 
   {#if gameOver}
@@ -799,6 +840,31 @@
     flex-direction: column;
     gap: 5px;
     pointer-events: none;
+  }
+
+  .hud-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pause-pill {
+    pointer-events: auto;
+    background: rgba(8, 12, 22, 0.78);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 10px;
+    padding: 4px 9px;
+    font-size: 12px;
+    line-height: 1.2;
+    color: #f8fafc;
+    cursor: pointer;
+  }
+
+  .pause-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .stat-pill {
