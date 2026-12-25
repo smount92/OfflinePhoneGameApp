@@ -26,12 +26,12 @@
   --card-blue: #2563eb;
   --card-green: #15803d;
 
-  --cell-bg: #0f1218;
-  --cell-given: #171c26;
-  --cell-selected: #1e3a5f;
-  --cell-peer: #131b29;
-  --cell-same: #1c2e47;
-  --cell-border: #252d3c;
+  --cell-bg: #0c1018;
+  --cell-given: #141a26;
+  --cell-selected: #1d4ed8;
+  --cell-peer: #18253a;
+  --cell-same: #1e3a63;
+  --cell-border: #252f42;
   --cell-bold: #64748b;
 
   --safe-top: env(safe-area-inset-top, 0px);
@@ -63,9 +63,9 @@
 
   --cell-bg: #ffffff;
   --cell-given: #f1f5f9;
-  --cell-selected: #bfdbfe;
-  --cell-peer: #e2e8f0;
-  --cell-same: #dbeafe;
+  --cell-selected: #93c5fd;
+  --cell-peer: #dbeafe;
+  --cell-same: #bfdbfe;
   --cell-border: #cbd5e1;
   --cell-bold: #334155;
 }

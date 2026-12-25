@@ -36,9 +36,10 @@
   let boardHeight = $state(600);
   let boardWidth = $state(400);
 
-  // GPU FLIP card position cache for smooth 185ms flight between piles
+  // Continuous GPU FLIP card position cache (runs synchronously before browser paint!)
   let prevRects = new Map<string, { left: number; top: number }>();
-  let skipFlipCardIds = new Set<string>();
+  let stockOriginRect: { left: number; top: number } | null = null;
+  let lastActionWasStock = false;
 
   function captureCardPositions() {
     if (!boardEl) return;
@@ -49,55 +50,92 @@
       const r = el.getBoundingClientRect();
       next.set(id, { left: r.left, top: r.top });
     }
+    const stockEl = boardEl.querySelector<HTMLElement>('.stock-slot');
+    if (stockEl) {
+      const sr = stockEl.getBoundingClientRect();
+      stockOriginRect = { left: sr.left, top: sr.top };
+    }
     prevRects = next;
   }
 
-  // Trigger smooth GPU FLIP flight whenever `board` changes
+  // Synchronous post-DOM FLIP flight (no rAF delay -> zero 1-frame teleport flash!)
   $effect(() => {
     void board;
     if (!boardEl) return;
+
     const oldRects = prevRects;
-    const skip = skipFlipCardIds;
-    skipFlipCardIds = new Set();
+    const fromStock = lastActionWasStock ? stockOriginRect : null;
+    lastActionWasStock = false;
 
-    requestAnimationFrame(() => {
-      if (!boardEl) return;
-      const els = boardEl.querySelectorAll<HTMLElement>('[data-card-id]');
-      const nextRects = new Map<string, { left: number; top: number }>();
+    const els = boardEl.querySelectorAll<HTMLElement>('[data-card-id]');
+    const nextRects = new Map<string, { left: number; top: number }>();
+    let stockStagger = 0;
 
-      for (const el of els) {
-        const id = el.dataset.cardId!;
-        const r = el.getBoundingClientRect();
-        nextRects.set(id, { left: r.left, top: r.top });
+    for (const el of els) {
+      const id = el.dataset.cardId!;
+      const r = el.getBoundingClientRect();
+      nextRects.set(id, { left: r.left, top: r.top });
 
-        const prev = oldRects.get(id);
-        if (prev && !skip.has(id)) {
-          const dx = prev.left - r.left;
-          const dy = prev.top - r.top;
-          if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
-            const parent = el.closest<HTMLElement>('.tableau-card, .card-wrap');
-            if (parent) parent.classList.add('flying');
-            const anim = el.animate(
-              [
-                { transform: `translate3d(${dx}px, ${dy}px, 0) scale(1.03)` },
-                { transform: 'translate3d(0, 0, 0) scale(1)' }
-              ],
+      let origin = oldRects.get(id);
+      let isFreshDeal = false;
+      if (!origin && fromStock && oldRects.size > 0) {
+        origin = fromStock;
+        isFreshDeal = true;
+      }
+
+      if (origin) {
+        const dx = origin.left - r.left;
+        const dy = origin.top - r.top;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 3) {
+          const parent = el.closest<HTMLElement>('.tableau-card, .card-wrap');
+          if (parent) parent.classList.add('flying');
+
+          const duration = isFreshDeal
+            ? Math.min(270, 175 + dist * 0.16)
+            : Math.min(250, 160 + dist * 0.14);
+          const delay = isFreshDeal ? Math.min(180, stockStagger * 22) : 0;
+          if (isFreshDeal) stockStagger++;
+
+          // Subtle lift & arc mid-flight so cards visibly float over stacks
+          const anim = el.animate(
+            [
               {
-                duration: 185,
-                easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+                transform: `translate3d(${dx}px, ${dy}px, 0) scale(${isFreshDeal ? 0.9 : 1.03})`,
+                filter: 'drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55))'
+              },
+              {
+                transform: `translate3d(${dx * 0.35}px, ${dy * 0.35 - 10}px, 0) scale(1.06)`,
+                filter: 'drop-shadow(0 18px 26px rgba(0, 0, 0, 0.6))',
+                offset: 0.45
+              },
+              {
+                transform: 'translate3d(0, 0, 0) scale(1)',
+                filter: 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2))'
               }
-            );
-            anim.onfinish = () => {
-              if (parent) parent.classList.remove('flying');
-            };
-            anim.oncancel = () => {
-              if (parent) parent.classList.remove('flying');
-            };
-          }
+            ],
+            {
+              duration,
+              delay,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              fill: delay > 0 ? 'backwards' : 'none'
+            }
+          );
+          const cleanup = () => {
+            if (parent) parent.classList.remove('flying');
+          };
+          anim.onfinish = cleanup;
+          anim.oncancel = cleanup;
         }
       }
-      prevRects = nextRects;
-    });
+    }
+
+    const stockEl = boardEl.querySelector<HTMLElement>('.stock-slot');
+    if (stockEl) {
+      const sr = stockEl.getBoundingClientRect();
+      stockOriginRect = { left: sr.left, top: sr.top };
+    }
+    prevRects = nextRects;
   });
 
   function shakeCard(cardId: string) {
@@ -138,10 +176,40 @@
   );
   let effectiveTopCols = $derived(Math.max(colCount, topSlotCount));
   let slotWidthPx = $derived(
-    Math.min(72, Math.floor((boardWidth - 12 - (effectiveTopCols - 1) * (colCount >= 10 ? 3 : 4) - 6) / effectiveTopCols))
+    Math.min(
+      72,
+      Math.floor(
+        (boardWidth - 12 - (effectiveTopCols - 1) * (colCount >= 10 ? 3 : 4) - 6) /
+          effectiveTopCols
+      )
+    )
   );
   let isCompact = $derived(colCount >= 10 && boardWidth < 680);
   let showAutoFinish = $derived(canAutoFinishSolitaire(board, rules as never));
+
+  // Precompute movable & actionable cards for crisp visual affordance (especially Spider!)
+  let movableCards = $derived.by(() => {
+    const def = getSolitaireDefinition(gameId);
+    const canPick = new Set<string>();
+    const hasMove = new Set<string>();
+    for (const colId of board.pileOrder.tableau) {
+      const pile = board.piles[colId];
+      for (let i = 0; i < pile.cards.length; i++) {
+        const card = pile.cards[i];
+        if (!card.faceUp) continue;
+        if (def.canPickUp(board, colId, i, rules as never)) {
+          canPick.add(card.id);
+          if (gameId === 'spider') {
+            const dests = getLegalDestinations(board, colId, i, rules as never);
+            if (dests.some((d) => d.priority > 5)) {
+              hasMove.add(card.id);
+            }
+          }
+        }
+      }
+    }
+    return { canPick, hasMove };
+  });
 
   let lastTapCycle: {
     cardId: string;
@@ -289,7 +357,8 @@
     if (session.isDragging) {
       lastTapCycle = null;
       if (target && session.legalTargets.has(target)) {
-        // Seed FLIP from the dragged drop coordinates so cards glide smoothly from finger into pile!
+        captureCardPositions();
+        // Seed FLIP from exact finger release point so card glides smoothly into target pile
         const nextRects = new Map(prevRects);
         session.cards.forEach((c, idx) => {
           nextRects.set(c.id, {
@@ -374,6 +443,7 @@
     const def = getSolitaireDefinition(gameId);
     if (def.canTapStock && def.canTapStock(board, rules as never)) {
       captureCardPositions();
+      lastActionWasStock = true;
       haptics.tap();
       sound.flip();
       onMove({ type: 'stock' });
@@ -567,8 +637,15 @@
       >
         <div class="empty-slot col-base"></div>
         {#each pile.cards as card, idx (card.id)}
+          {@const lockedFaceUp = card.faceUp && !movableCards.canPick.has(card.id)}
+          {@const spiderActionable = gameId === 'spider' && movableCards.hasMove.has(card.id)}
           <div
-            class={['tableau-card', isDraggedCard(colId, idx) && 'ghost']}
+            class={[
+              'tableau-card',
+              isDraggedCard(colId, idx) && 'ghost',
+              lockedFaceUp && 'locked-card',
+              spiderActionable && 'spider-movable'
+            ]}
             style:transform={`translate3d(0, ${offsets[idx] ?? 0}px, 0)`}
             style:z-index={idx + 1}
             onpointerdown={(e) => handleCardPointerDown(e, colId, idx)}
@@ -692,8 +769,8 @@
     grid-template-columns: repeat(4, 1fr);
     gap: 4px;
     padding: 4px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 10px;
   }
 
@@ -701,7 +778,7 @@
     width: 18px;
     height: 18px;
     border-radius: 4px;
-    border: 1px solid var(--border);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -710,7 +787,7 @@
   }
 
   .completed-pip.done {
-    background: rgba(34, 197, 94, 0.22);
+    background: rgba(34, 197, 94, 0.24);
     border-color: var(--success);
   }
 
@@ -749,13 +826,24 @@
     top: 0;
     left: 0;
     width: 100%;
-    transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease;
     will-change: transform;
+  }
+
+  /* Dim locked face-up cards (e.g., mixed-suit buried cards in Spider) so movable runs pop! */
+  .tableau-card.locked-card {
+    filter: brightness(0.75) saturate(0.72);
+  }
+
+  /* Subtle luminous top-edge glow on actionable movable Spider runs */
+  .tableau-card.spider-movable .card-anim {
+    border-radius: 6px;
+    box-shadow: 0 -2px 0 rgba(56, 189, 248, 0.85), 0 0 10px rgba(56, 189, 248, 0.28);
   }
 
   .tableau-card.flying,
   .card-wrap.flying {
-    z-index: 75 !important;
+    z-index: 85 !important;
   }
 
   .ghost {

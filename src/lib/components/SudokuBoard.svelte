@@ -315,16 +315,27 @@
 
   .cell.peer {
     background: var(--cell-peer);
+    box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.12);
   }
 
   .cell.same {
     background: var(--cell-same);
+    box-shadow: inset 0 0 0 1.5px rgba(96, 165, 250, 0.55);
+  }
+
+  .cell.same .val {
+    color: #93c5fd;
+    text-shadow: 0 0 10px rgba(59, 130, 246, 0.65);
   }
 
   .cell.selected {
     background: var(--cell-selected);
-    box-shadow: inset 0 0 0 2px var(--accent);
+    box-shadow: inset 0 0 0 2.5px #93c5fd, 0 0 14px rgba(59, 130, 246, 0.45);
     z-index: 2;
+  }
+
+  .cell.selected .val {
+    color: #ffffff;
   }
 
   .cell.hint {
@@ -407,8 +418,10 @@
   }
 
   .note-num.note-hi {
-    color: var(--accent);
-    font-weight: 800;
+    color: #ffffff;
+    background: rgba(59, 130, 246, 0.72);
+    border-radius: 3px;
+    font-weight: 900;
   }
 
   .sudoku-tools {

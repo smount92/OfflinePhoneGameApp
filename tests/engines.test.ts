@@ -55,6 +55,11 @@ import {
   getBestReversiMove,
   getValidReversiMoves
 } from '../src/lib/board/reversi';
+import {
+  createInitialSwarmBuild,
+  drawUpgradeCards,
+  recordCardPick
+} from '../src/lib/arcade/swarmData';
 
 function countAllCards(piles: Record<string, { cards: unknown[] }>): number {
   return Object.values(piles).reduce((sum, p) => sum + p.cards.length, 0);
@@ -351,5 +356,16 @@ describe('New Puzzle Engines (Water Sort, Neon Pipes, Word Guess)', () => {
     expect(applyReversiMove(rev, moves[0])).toBe(true);
     const aiMove = getBestReversiMove(rev.grid, 2, 'medium');
     expect(aiMove).toBeGreaterThanOrEqual(0);
+  });
+
+  it('drafts Swarm Survival roguelike cards and accumulates synergies', () => {
+    const b = createInitialSwarmBuild('pyro-bomber');
+    expect(b.weapons.meteor).toBe(1);
+    expect(b.weapons.missiles).toBe(1);
+    expect(b.tags.pyro).toBe(2);
+    const cards = drawUpgradeCards(b, true);
+    expect(cards.length).toBe(3);
+    recordCardPick(b, cards[0]);
+    expect(b.cards.length).toBe(1);
   });
 });
