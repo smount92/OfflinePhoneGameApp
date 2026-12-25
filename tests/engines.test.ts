@@ -60,6 +60,15 @@ import {
   drawUpgradeCards,
   recordCardPick
 } from '../src/lib/arcade/swarmData';
+import {
+  createStandardPokerDeck,
+  detectPokerHand,
+  evaluatePlayedHand,
+  INITIAL_HAND_LEVELS,
+  JOKER_CATALOG
+} from '../src/lib/roguelike/jokerPoker';
+import { createStartingParty, spawnEnemyWave } from '../src/lib/roguelike/diceTactics';
+import { createStarterDeck, generateFloorChoices, spawnSpireEncounter } from '../src/lib/roguelike/spireAscent';
 
 function countAllCards(piles: Record<string, { cards: unknown[] }>): number {
   return Object.values(piles).reduce((sum, p) => sum + p.cards.length, 0);
@@ -367,5 +376,36 @@ describe('New Puzzle Engines (Water Sort, Neon Pipes, Word Guess)', () => {
     expect(cards.length).toBe(3);
     recordCardPick(b, cards[0]);
     expect(b.cards.length).toBe(1);
+  });
+
+  it('evaluates Joker Poker hands and Joker multipliers accurately', () => {
+    const deck = createStandardPokerDeck();
+    expect(deck.length).toBe(52);
+    const sf = deck.filter((c) => c.suit === 'hearts').slice(0, 5);
+    const det = detectPokerHand(sf, []);
+    expect(det.handType).toBe('straight-flush');
+    const cavendish = JOKER_CATALOG.find((j) => j.id === 'cavendish')!;
+    const res = evaluatePlayedHand({
+      played: sf,
+      held: [],
+      jokers: [cavendish],
+      handLevels: structuredClone(INITIAL_HAND_LEVELS),
+      handsLeftAfter: 3,
+      discardsLeft: 3
+    });
+    expect(res.finalMult).toBeGreaterThanOrEqual(12); // base 4 * 3
+    expect(res.totalScore).toBeGreaterThan(500);
+  });
+
+  it('initializes Dice Tactics party and Spire Ascent map/deck cleanly', () => {
+    const party = createStartingParty();
+    expect(party.length).toBe(5);
+    const wave1 = spawnEnemyWave(1, party);
+    expect(wave1.length).toBeGreaterThanOrEqual(2);
+
+    const spireDeck = createStarterDeck();
+    expect(spireDeck.length).toBe(9);
+    expect(generateFloorChoices(8)[0].kind).toBe('boss');
+    expect(spawnSpireEncounter(8, 'boss')[0].boss).toBe(true);
   });
 });

@@ -27,6 +27,7 @@
 
   let favSet = $derived(new Set(favorites));
   let favGames = $derived(GAMES.filter((g) => favSet.has(g.id)));
+  let roguelikes = $derived(GAMES.filter((g) => g.family === 'roguelike'));
   let arcade = $derived(GAMES.filter((g) => g.family === 'arcade'));
   let boards = $derived(GAMES.filter((g) => g.family === 'board'));
   let solitaires = $derived(GAMES.filter((g) => g.family === 'solitaire'));
@@ -40,6 +41,7 @@
           s &&
             GAME_BY_ID[s.gameId]?.family !== 'arcade' &&
             GAME_BY_ID[s.gameId]?.family !== 'board' &&
+            GAME_BY_ID[s.gameId]?.family !== 'roguelike' &&
             s.status === 'playing' &&
             s.moveIndex > 0
         )
@@ -76,6 +78,9 @@
   <div class="filter-bar" role="tablist">
     <button class={['f-pill', filter === 'all' && 'active']} onclick={() => (filter = 'all')}>
       All ({GAMES.length})
+    </button>
+    <button class={['f-pill', 'roguelike', filter === 'roguelike' && 'active']} onclick={() => (filter = 'roguelike')}>
+      Roguelikes ({roguelikes.length})
     </button>
     <button class={['f-pill', 'arcade', filter === 'arcade' && 'active']} onclick={() => (filter = 'arcade')}>
       Arcade ({arcade.length})
@@ -126,6 +131,33 @@
                     onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onToggleFavorite(game.id); } }}
                     aria-label="Unpin favorite"
                   >★</span>
+                </div>
+                <div class="game-name">{game.name}</div>
+                <div class="game-tag">{game.tagline}</div>
+              </button>
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
+
+    {#if filter === 'all' || filter === 'roguelike'}
+      <section class="group">
+        <h2 class="h-roguelike">♛ Deep Roguelikes</h2>
+        <div class="game-grid">
+          {#each roguelikes as game (game.id)}
+            <div class="game-card fam-roguelike">
+              <button class="card-main" onclick={() => onSelectGame(game.id)}>
+                <div class="card-top">
+                  <span class="icon-badge roguelike">{game.icon}</span>
+                  <span
+                    class={['star-btn', favSet.has(game.id) && 'starred']}
+                    role="button"
+                    tabindex="0"
+                    onclick={(e) => { e.stopPropagation(); onToggleFavorite(game.id); }}
+                    onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onToggleFavorite(game.id); } }}
+                    aria-label="Toggle favorite"
+                  >{favSet.has(game.id) ? '★' : '☆'}</span>
                 </div>
                 <div class="game-name">{game.name}</div>
                 <div class="game-tag">{game.tagline}</div>
@@ -353,6 +385,7 @@
     color: #fff;
   }
 
+  .f-pill.roguelike.active { background: var(--roguelike-accent); border-color: var(--roguelike-accent); }
   .f-pill.arcade.active { background: var(--arcade-accent); border-color: var(--arcade-accent); }
   .f-pill.board.active { background: var(--board-accent); border-color: var(--board-accent); color: #0f172a; }
   .f-pill.solitaire.active { background: var(--solitaire-accent); border-color: var(--solitaire-accent); }
@@ -395,6 +428,7 @@
   }
 
   .h-fav { color: #facc15; }
+  .h-roguelike { color: #c084fc; }
   .h-arcade { color: var(--arcade-accent); }
   .h-board { color: var(--board-accent); }
   .h-solitaire { color: var(--solitaire-accent); }
@@ -421,6 +455,11 @@
     flex-direction: column;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
     transition: transform 100ms ease;
+  }
+
+  .game-card.fam-roguelike {
+    border-color: rgba(168, 85, 247, 0.45);
+    background: linear-gradient(165deg, rgba(168, 85, 247, 0.18) 0%, var(--surface) 75%);
   }
 
   .game-card.fam-arcade {
@@ -476,6 +515,7 @@
     font-weight: 800;
   }
 
+  .icon-badge.roguelike { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.45); }
   .icon-badge.arcade { background: rgba(236, 72, 153, 0.2); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.35); }
   .icon-badge.board { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
   .icon-badge.solitaire { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }

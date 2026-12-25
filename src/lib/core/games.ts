@@ -138,10 +138,34 @@ export const GAMES: GameMeta[] = [
     icon: '◑'
   },
   {
+    id: 'jokerpoker',
+    name: 'Joker Poker',
+    shortName: 'Joker',
+    family: 'roguelike',
+    tagline: 'Balatro-style poker deckbuilder',
+    icon: '🃏'
+  },
+  {
+    id: 'dicetactics',
+    name: 'Dice Tactics',
+    shortName: 'Dice',
+    family: 'roguelike',
+    tagline: '5-hero tactical dice battler',
+    icon: '⚅'
+  },
+  {
+    id: 'spire',
+    name: 'Spire Ascent',
+    shortName: 'Spire',
+    family: 'roguelike',
+    tagline: 'Branching map card roguelike',
+    icon: '▲'
+  },
+  {
     id: 'swarm',
     name: 'Swarm Survival',
     shortName: 'Swarm',
-    family: 'arcade',
+    family: 'roguelike',
     tagline: 'Auto-fire roguelite horde survival',
     icon: '✦'
   },
@@ -329,6 +353,9 @@ export function getRuleKeyAndLabel<K extends GameId>(
         label: r.mode === '2p' ? '2P Pass & Play' : `AI (${r.aiLevel})`
       };
     }
+    case 'jokerpoker':
+    case 'dicetactics':
+    case 'spire':
     case 'slither':
     case 'agar':
     case '2048':

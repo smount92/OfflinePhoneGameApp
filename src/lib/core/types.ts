@@ -1,4 +1,4 @@
-export type GameFamily = 'solitaire' | 'puzzle' | 'arcade' | 'board';
+export type GameFamily = 'roguelike' | 'arcade' | 'solitaire' | 'puzzle' | 'board';
 
 export type SolitaireGameId =
   | 'klondike'
@@ -21,12 +21,13 @@ export type PuzzleGameId =
 
 export type BoardGameId = 'connect4' | 'reversi';
 
+export type RoguelikeGameId = 'jokerpoker' | 'dicetactics' | 'spire' | 'swarm';
+
 export type ArcadeGameId =
   | 'slither'
   | 'agar'
   | '2048'
   | 'blocks'
-  | 'swarm'
   | 'ballz'
   | 'suika'
   | 'hole'
@@ -34,7 +35,7 @@ export type ArcadeGameId =
   | 'flappy'
   | 'invaders';
 
-export type GameId = SolitaireGameId | PuzzleGameId | BoardGameId | ArcadeGameId;
+export type GameId = SolitaireGameId | PuzzleGameId | BoardGameId | RoguelikeGameId | ArcadeGameId;
 
 export type FeltTheme = 'emerald' | 'midnight' | 'crimson' | 'oled';
 export type AccentTheme = 'blue' | 'pink' | 'emerald' | 'amber' | 'violet';
@@ -161,6 +162,9 @@ export interface GameRulesMap {
   mahjong: MahjongRules;
   connect4: BoardGameRules;
   reversi: BoardGameRules;
+  jokerpoker: ArcadeRules;
+  dicetactics: ArcadeRules;
+  spire: ArcadeRules;
   slither: ArcadeRules;
   agar: ArcadeRules;
   '2048': ArcadeRules;
@@ -200,6 +204,9 @@ export const DEFAULT_GAME_RULES: GameRulesMap = {
   mahjong: { layout: 'classic' },
   connect4: { mode: 'ai', aiLevel: 'medium' },
   reversi: { mode: 'ai', aiLevel: 'medium' },
+  jokerpoker: { difficulty: 'normal' },
+  dicetactics: { difficulty: 'normal' },
+  spire: { difficulty: 'normal' },
   slither: { difficulty: 'normal' },
   agar: { difficulty: 'normal' },
   '2048': { difficulty: 'normal' },

@@ -74,6 +74,9 @@
   import TetroBoard from './lib/components/TetroBoard.svelte';
   import FlappyNeon from './lib/components/FlappyNeon.svelte';
   import NeonInvaders from './lib/components/NeonInvaders.svelte';
+  import JokerPokerBoard from './lib/components/JokerPokerBoard.svelte';
+  import DiceTacticsBoard from './lib/components/DiceTacticsBoard.svelte';
+  import SpireAscentBoard from './lib/components/SpireAscentBoard.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import StatsScreen from './lib/components/StatsScreen.svelte';
   import NewGameModal from './lib/components/NewGameModal.svelte';
@@ -166,7 +169,11 @@
     wordGuessState = null;
     mahjongState = null;
 
-    if (GAME_BY_ID[save.gameId]?.family === 'arcade' || GAME_BY_ID[save.gameId]?.family === 'board') {
+    if (
+      GAME_BY_ID[save.gameId]?.family === 'arcade' ||
+      GAME_BY_ID[save.gameId]?.family === 'board' ||
+      GAME_BY_ID[save.gameId]?.family === 'roguelike'
+    ) {
       return;
     }
 
@@ -690,7 +697,9 @@
         <div class="title-block">
           <span class="g-title">{GAME_BY_ID[activeGameId].name}</span>
           <span class="g-meta">
-            {#if GAME_BY_ID[activeGameId].family === 'arcade'}
+            {#if GAME_BY_ID[activeGameId].family === 'roguelike'}
+              Roguelike
+            {:else if GAME_BY_ID[activeGameId].family === 'arcade'}
               Offline Arcade
             {:else if GAME_BY_ID[activeGameId].family === 'board'}
               Board Game
@@ -794,6 +803,12 @@
           <FlappyNeon onScoreRecord={handleArcadeScore} />
         {:else if activeGameId === 'invaders'}
           <NeonInvaders onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'jokerpoker'}
+          <JokerPokerBoard onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'dicetactics'}
+          <DiceTacticsBoard onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'spire'}
+          <SpireAscentBoard onScoreRecord={handleArcadeScore} />
         {/if}
 
         {#if currentSave.status === 'won'}
@@ -819,7 +834,7 @@
         {/if}
       </main>
 
-      {#if GAME_BY_ID[activeGameId].family !== 'arcade' && GAME_BY_ID[activeGameId].family !== 'board'}
+      {#if GAME_BY_ID[activeGameId].family !== 'arcade' && GAME_BY_ID[activeGameId].family !== 'board' && GAME_BY_ID[activeGameId].family !== 'roguelike'}
         <GameBar
           canUndo={currentSave.moveIndex > 0}
           canRedo={currentSave.moveIndex < currentSave.moves.length}
