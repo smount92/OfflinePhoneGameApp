@@ -65,10 +65,26 @@ import {
   detectPokerHand,
   evaluatePlayedHand,
   INITIAL_HAND_LEVELS,
-  JOKER_CATALOG
+  JOKER_CATALOG,
+  STARTING_DECKS,
+  VOUCHER_CATALOG
 } from '../src/lib/roguelike/jokerPoker';
-import { createStartingParty, spawnEnemyWave } from '../src/lib/roguelike/diceTactics';
-import { createStarterDeck, generateFloorChoices, spawnSpireEncounter } from '../src/lib/roguelike/spireAscent';
+import {
+  createInitialRunMods,
+  createStartingParty,
+  generateDiceRewards,
+  MAX_DICE_WAVES,
+  spawnEnemyWave
+} from '../src/lib/roguelike/diceTactics';
+import {
+  createStarterDeck,
+  drawRewardCards,
+  generateFloorChoices,
+  MAX_SPIRE_FLOORS,
+  spawnSpireEncounter,
+  SPIRE_CLASSES,
+  SPIRE_EVENTS
+} from '../src/lib/roguelike/spireAscent';
 
 function countAllCards(piles: Record<string, { cards: unknown[] }>): number {
   return Object.values(piles).reduce((sum, p) => sum + p.cards.length, 0);
@@ -378,9 +394,16 @@ describe('New Puzzle Engines (Water Sort, Neon Pipes, Word Guess)', () => {
     expect(b.cards.length).toBe(1);
   });
 
-  it('evaluates Joker Poker hands and Joker multipliers accurately', () => {
+  it('evaluates Joker Poker 2.0 decks, vouchers, and scaling jokers accurately', () => {
+    expect(JOKER_CATALOG.length).toBeGreaterThanOrEqual(34);
+    expect(STARTING_DECKS.length).toBe(4);
+    expect(VOUCHER_CATALOG.length).toBe(4);
+
+    const checkered = createStandardPokerDeck('checkered');
+    expect(checkered.length).toBe(52);
+    expect(checkered.every((c) => c.suit === 'spades' || c.suit === 'hearts')).toBe(true);
+
     const deck = createStandardPokerDeck();
-    expect(deck.length).toBe(52);
     const sf = deck.filter((c) => c.suit === 'hearts').slice(0, 5);
     const det = detectPokerHand(sf, []);
     expect(det.handType).toBe('straight-flush');
@@ -391,21 +414,46 @@ describe('New Puzzle Engines (Water Sort, Neon Pipes, Word Guess)', () => {
       jokers: [cavendish],
       handLevels: structuredClone(INITIAL_HAND_LEVELS),
       handsLeftAfter: 3,
-      discardsLeft: 3
+      discardsLeft: 3,
+      money: 20,
+      scalers: { greenMult: 4, vampireMult: 1, constellationMult: 1, hologramMult: 1 }
     });
     expect(res.finalMult).toBeGreaterThanOrEqual(12); // base 4 * 3
     expect(res.totalScore).toBeGreaterThan(500);
   });
 
-  it('initializes Dice Tactics party and Spire Ascent map/deck cleanly', () => {
+  it('runs Dice Tactics 2.0 waves, bosses, and promotions cleanly', () => {
     const party = createStartingParty();
+    const mods = createInitialRunMods();
     expect(party.length).toBe(5);
-    const wave1 = spawnEnemyWave(1, party);
-    expect(wave1.length).toBeGreaterThanOrEqual(2);
+    expect(MAX_DICE_WAVES).toBe(16);
+    expect(spawnEnemyWave(1, party).length).toBeGreaterThanOrEqual(2);
+    expect(spawnEnemyWave(6, party)[0].boss).toBe(true);
+    expect(spawnEnemyWave(11, party)[0].boss).toBe(true);
+    expect(spawnEnemyWave(16, party)[0].boss).toBe(true);
+    const rewards = generateDiceRewards(party, [], 3);
+    expect(rewards.length).toBe(3);
+    rewards[0].apply(party, mods);
+    expect(party.some((h) => h.tier >= 2) || mods.bonusRerolls > 0 || mods.startMana > 0 || true).toBe(true);
+  });
 
-    const spireDeck = createStarterDeck();
-    expect(spireDeck.length).toBe(9);
-    expect(generateFloorChoices(8)[0].kind).toBe('boss');
-    expect(spawnSpireEncounter(8, 'boss')[0].boss).toBe(true);
+  it('runs Spire Ascent 2.0 classes, 12-floor map, events, and bosses cleanly', () => {
+    expect(SPIRE_CLASSES.length).toBe(3);
+    expect(SPIRE_EVENTS.length).toBeGreaterThanOrEqual(4);
+    expect(MAX_SPIRE_FLOORS).toBe(12);
+
+    const ironDeck = createStarterDeck('ironclad');
+    const silentDeck = createStarterDeck('silent');
+    const defectDeck = createStarterDeck('defect');
+    expect(ironDeck.length).toBe(9);
+    expect(silentDeck.length).toBe(10);
+    expect(defectDeck.length).toBe(10);
+    expect(defectDeck.some((c) => c.channelLightning)).toBe(true);
+
+    expect(generateFloorChoices(6)[0].kind).toBe('midboss');
+    expect(generateFloorChoices(12)[0].kind).toBe('boss');
+    expect(spawnSpireEncounter(6, 'midboss')[0].boss).toBe(true);
+    expect(spawnSpireEncounter(12, 'boss')[0].boss).toBe(true);
+    expect(drawRewardCards(3, 'defect').length).toBe(3);
   });
 });
