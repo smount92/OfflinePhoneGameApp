@@ -138,6 +138,15 @@ export const GAMES: GameMeta[] = [
     icon: '◑'
   },
   {
+    id: 'territorybattle',
+    name: 'Territory Battle',
+    shortName: 'Territory',
+    family: 'roguelike',
+    tagline: 'Real-time conquest, missiles & relics',
+    icon: '🗺',
+    banner: './art/banner-territory-battle.svg'
+  },
+  {
     id: 'hexdominion',
     name: 'Hex Dominion',
     shortName: 'Dominion',
@@ -366,6 +375,7 @@ export function getRuleKeyAndLabel<K extends GameId>(
         label: r.mode === '2p' ? '2P Pass & Play' : `AI (${r.aiLevel})`
       };
     }
+    case 'territorybattle':
     case 'hexdominion':
     case 'jokerpoker':
     case 'dicetactics':

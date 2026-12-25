@@ -21,7 +21,7 @@ export type PuzzleGameId =
 
 export type BoardGameId = 'connect4' | 'reversi';
 
-export type RoguelikeGameId = 'jokerpoker' | 'dicetactics' | 'spire' | 'swarm' | 'hexdominion';
+export type RoguelikeGameId = 'territorybattle' | 'jokerpoker' | 'dicetactics' | 'spire' | 'swarm' | 'hexdominion';
 
 export type ArcadeGameId =
   | 'slither'
@@ -162,6 +162,7 @@ export interface GameRulesMap {
   mahjong: MahjongRules;
   connect4: BoardGameRules;
   reversi: BoardGameRules;
+  territorybattle: ArcadeRules;
   jokerpoker: ArcadeRules;
   dicetactics: ArcadeRules;
   spire: ArcadeRules;
@@ -205,6 +206,7 @@ export const DEFAULT_GAME_RULES: GameRulesMap = {
   mahjong: { layout: 'classic' },
   connect4: { mode: 'ai', aiLevel: 'medium' },
   reversi: { mode: 'ai', aiLevel: 'medium' },
+  territorybattle: { difficulty: 'normal' },
   jokerpoker: { difficulty: 'normal' },
   dicetactics: { difficulty: 'normal' },
   spire: { difficulty: 'normal' },

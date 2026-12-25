@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+  <defs>
+    <radialGradient id="ocean" cx="50%" cy="45%" r="70%">
+      <stop offset="0%" stop-color="#0f2f4f"/>
+      <stop offset="100%" stop-color="#050d1a"/>
+    </radialGradient>
+    <linearGradient id="blueLand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="redLand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ef4444"/>
+      <stop offset="100%" stop-color="#991b1b"/>
+    </linearGradient>
+    <linearGradient id="greenLand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#065f46"/>
+    </linearGradient>
+    <linearGradient id="amberLand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="640" height="400" fill="url(#ocean)"/>
+  <!-- Tactical Grid & Radar Rings -->
+  <g stroke="#38bdf8" stroke-opacity="0.12" stroke-width="1" fill="none">
+    <circle cx="320" cy="195" r="85"/>
+    <circle cx="320" cy="195" r="155"/>
+    <circle cx="320" cy="195" r="230"/>
+    <line x1="0" y1="195" x2="640" y2="195"/>
+    <line x1="320" y1="0" x2="320" y2="400"/>
+  </g>
+  <!-- Clashing Continent Territories -->
+  <path d="M85,180 Q110,95 215,90 L295,125 L310,205 L235,275 Q140,285 95,235 Z" fill="url(#blueLand)" stroke="#93c5fd" stroke-width="3"/>
+  <path d="M295,125 L395,75 Q505,80 545,160 L485,220 L310,205 Z" fill="url(#redLand)" stroke="#fca5a5" stroke-width="3"/>
+  <path d="M235,275 L310,205 L435,235 L415,325 Q315,355 245,320 Z" fill="url(#greenLand)" stroke="#6ee7b7" stroke-width="3"/>
+  <path d="M435,235 L485,220 L565,245 Q570,320 490,340 L415,325 Z" fill="url(#amberLand)" stroke="#fde047" stroke-width="3"/>
+  <!-- Glowing Frontline Sparks -->
+  <g stroke="#fde047" stroke-width="4" stroke-linecap="round" filter="url(#glow)">
+    <path d="M296,128 L308,202" stroke-dasharray="10 8"/>
+    <path d="M312,206 L430,234" stroke-dasharray="9 9"/>
+  </g>
+  <!-- Arcing Tactical Missile Trail -->
+  <path d="M185,180 Q320,35 455,148" fill="none" stroke="#fb923c" stroke-width="4" stroke-dasharray="10 6" filter="url(#glow)"/>
+  <circle cx="455" cy="148" r="22" fill="#f97316" fill-opacity="0.35" stroke="#fde047" stroke-width="3" filter="url(#glow)"/>
+  <circle cx="455" cy="148" r="8" fill="#fef08a"/>
+  <!-- Glowing City Hubs -->
+  <g fill="#f8fafc" filter="url(#glow)">
+    <circle cx="185" cy="180" r="7"/>
+    <circle cx="340" cy="275" r="6"/>
+    <circle cx="495" cy="285" r="6"/>
+  </g>
+</svg>

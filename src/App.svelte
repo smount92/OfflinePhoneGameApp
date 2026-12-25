@@ -78,6 +78,7 @@
   import DiceTacticsBoard from './lib/components/DiceTacticsBoard.svelte';
   import SpireAscentBoard from './lib/components/SpireAscentBoard.svelte';
   import HexDominionBoard from './lib/components/HexDominionBoard.svelte';
+  import TerritoryBattleBoard from './lib/components/TerritoryBattleBoard.svelte';
   import SettingsModal from './lib/components/SettingsModal.svelte';
   import StatsScreen from './lib/components/StatsScreen.svelte';
   import NewGameModal from './lib/components/NewGameModal.svelte';
@@ -812,6 +813,8 @@
           <SpireAscentBoard onScoreRecord={handleArcadeScore} />
         {:else if activeGameId === 'hexdominion'}
           <HexDominionBoard onScoreRecord={handleArcadeScore} />
+        {:else if activeGameId === 'territorybattle'}
+          <TerritoryBattleBoard onScoreRecord={handleArcadeScore} />
         {/if}
 
         {#if currentSave.status === 'won'}

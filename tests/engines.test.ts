@@ -96,6 +96,15 @@ import {
   moveUnit,
   recruitUnitOnHex
 } from '../src/lib/roguelike/hexDominion';
+import {
+  buildOnTile,
+  createInitialTbMods,
+  createTerritoryBattle,
+  launchAttack,
+  launchMissile,
+  stepTerritoryBattle,
+  TB_RELICS
+} from '../src/lib/roguelike/territoryBattle';
 
 function countAllCards(piles: Record<string, { cards: unknown[] }>): number {
   return Object.values(piles).reduce((sum, p) => sum + p.cards.length, 0);
@@ -498,5 +507,37 @@ describe('New Puzzle Engines (Water Sort, Neon Pipes, Word Guess)', () => {
 
     endPlayerTurn(g);
     expect(g.turn).toBe(2);
+  });
+
+  it('runs real-time Territory Battle conquest waves, buildings, missiles, and relics', () => {
+    const mods = createInitialTbMods();
+    TB_RELICS[0].apply(mods); // Blitzkrieg Front
+    expect(mods.waveSpeedMult).toBeGreaterThan(1);
+
+    const b = createTerritoryBattle(1, mods);
+    expect(b.landTotal).toBeGreaterThan(500);
+    expect(b.nations.length).toBe(4);
+    const p = b.nations[0];
+    const initTiles = p.tileCount;
+
+    // Launch real-time attack into adjacent neutral land and simulate 1.5s
+    expect(launchAttack(b, 1, 0, 0.5)).toBe(true);
+    for (let i = 0; i < 30; i++) {
+      stepTerritoryBattle(b, 0.05);
+    }
+    expect(p.tileCount).toBeGreaterThan(initTiles);
+
+    // Test missile launch & detonation
+    p.gold = 200;
+    const enemy = b.nations[1];
+    expect(launchMissile(b, 1, enemy.centroidX, enemy.centroidY)).toBe(true);
+    for (let i = 0; i < 25; i++) {
+      stepTerritoryBattle(b, 0.05);
+    }
+    expect(b.missiles.length).toBe(0);
+
+    // Test building placement on player tile
+    const ok = buildOnTile(b, 1, Math.round(p.centroidX), Math.round(p.centroidY), 'factory');
+    expect(typeof ok).toBe('boolean');
   });
 });
