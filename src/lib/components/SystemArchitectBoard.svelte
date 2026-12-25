@@ -2,6 +2,7 @@
   import {
     addNode,
     BUILDABLE_NODE_KINDS,
+    calculateContractStars,
     connectNodes,
     CONTRACTS,
     createContractSim,
@@ -20,6 +21,7 @@
     saveSysArchProgress,
     stepSysArch,
     upgradeNode,
+    type SlaHistoryPoint,
     type SysArchProgress,
     type SysArchSim,
     type SysNode,
@@ -59,6 +61,8 @@
   let hudTotalBlocked = $state(0);
   let hudPeakRps = $state(0);
   let hudNodeCount = $state(1);
+  let hudHistory = $state<SlaHistoryPoint[]>([{ uptimePct: 100, latencyMs: 0 }]);
+  let hudEarnedStars = $state<1 | 2 | 3>(1);
 
   // Controls & Interaction
   let tool = $state<ToolMode>('inspect');
@@ -108,6 +112,56 @@
     return CONTRACTS[currentContract.index + 1] ?? null;
   });
 
+  let totalEarnedStars = $derived.by(() => {
+    const map = progress.bestStars ?? {};
+    let sum = 0;
+    for (const c of CONTRACTS) {
+      sum += map[c.id] ?? (progress.clearedIds.includes(c.id) ? 1 : 0);
+    }
+    return sum;
+  });
+
+  // Live 20s Mini-Sparkline SVG paths (72x20 viewBox)
+  let sparkPaths = $derived.by(() => {
+    const pts = hudHistory;
+    const w = 72;
+    const h = 20;
+    const padY = 2;
+    const usableH = h - padY * 2;
+    const count = Math.max(2, pts.length);
+    const maxLat = Math.max(currentContract.slaLatencyMs * 1.6, 100);
+
+    const upCoords: string[] = [];
+    const latCoords: string[] = [];
+
+    for (let i = 0; i < pts.length; i++) {
+      const x = pts.length === 1 ? w : (i / (count - 1)) * w;
+      // Uptime focused on 50%..100% range so SLA dips are immediately visible
+      const upNorm = Math.max(0, Math.min(1, (pts[i].uptimePct - 50) / 50));
+      const uy = padY + (1 - upNorm) * usableH;
+      upCoords.push(`${x.toFixed(1)},${uy.toFixed(1)}`);
+
+      // Latency: 0ms at bottom, high latency spikes upward
+      const latNorm = Math.max(0, Math.min(1, pts[i].latencyMs / maxLat));
+      const ly = padY + (1 - latNorm) * usableH;
+      latCoords.push(`${x.toFixed(1)},${ly.toFixed(1)}`);
+    }
+
+    if (pts.length === 1) {
+      upCoords.unshift(`0,${upCoords[0].split(',')[1]}`);
+      latCoords.unshift(`0,${latCoords[0].split(',')[1]}`);
+    }
+
+    const slaUpNorm = Math.max(0, Math.min(1, (currentContract.slaUptime - 50) / 50));
+    const slaLineY = padY + (1 - slaUpNorm) * usableH;
+
+    return {
+      uptime: upCoords.join(' '),
+      latency: latCoords.join(' '),
+      slaLineY: Number(slaLineY.toFixed(1))
+    };
+  });
+
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   function showToast(msg: string) {
     toast = msg;
@@ -133,6 +187,7 @@
     hudTotalBlocked = Math.floor(sim.totalDdosBlocked);
     hudPeakRps = Math.round(sim.peakRps);
     hudNodeCount = sim.nodes.length;
+    hudHistory = sim.slaHistory.slice();
     hudTick += 1;
 
     if (sim.status === 'won' && !victoryHandled) {
@@ -145,15 +200,23 @@
           sim.uptimePct * 10 -
           sim.avgLatencyMs * 2
       );
+      const earnedStars = calculateContractStars(sim);
+      hudEarnedStars = earnedStars;
       const nextCleared = progress.clearedIds.includes(currentContract.id)
         ? progress.clearedIds
         : [...progress.clearedIds, currentContract.id];
       const prevBest = progress.bestScores[currentContract.id] ?? 0;
+      const prevStars = progress.bestStars?.[currentContract.id] ?? 0;
+      const bestStarsForContract = Math.max(prevStars, earnedStars) as 1 | 2 | 3;
       progress = {
         clearedIds: nextCleared,
         bestScores: {
           ...progress.bestScores,
           [currentContract.id]: Math.max(prevBest, score)
+        },
+        bestStars: {
+          ...(progress.bestStars ?? {}),
+          [currentContract.id]: bestStarsForContract
         }
       };
       saveSysArchProgress(progress);
@@ -830,6 +893,47 @@
         <span class="m-val">{hudServedRps}/{hudRps}</span>
       </div>
 
+      <div
+        class="sparkline-chip"
+        title="Last 20s SLA Health — Green: Uptime %, Amber: Latency ms"
+      >
+        <svg class="sla-sparkline" viewBox="0 0 72 20" preserveAspectRatio="none" aria-label="20s SLA health">
+          <line
+            x1="0"
+            y1={sparkPaths.slaLineY}
+            x2="72"
+            y2={sparkPaths.slaLineY}
+            stroke="rgba(56, 189, 248, 0.35)"
+            stroke-width="0.8"
+            stroke-dasharray="2,2"
+          />
+          <polyline
+            fill="none"
+            stroke="#fbbf24"
+            stroke-width="1.25"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            opacity="0.82"
+            points={sparkPaths.latency}
+          />
+          <polyline
+            fill="none"
+            stroke={uptimeOk ? '#34d399' : '#fb7185'}
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            points={sparkPaths.uptime}
+          />
+        </svg>
+        <span class="spark-lbl">20s</span>
+      </div>
+
+      <div class="traffic-legend" title="Live Packet Colors">
+        <span class="leg-item"><i class="dot get"></i>GET</span>
+        <span class="leg-item"><i class="dot post"></i>POST</span>
+        <span class="leg-item"><i class="dot ddos"></i>DDoS</span>
+      </div>
+
       {#if !currentContract.isSandbox}
         <div class="sla-bar-wrap" title="Hold SLA metrics for 35s to complete contract">
           <div class="sla-track">
@@ -1047,7 +1151,12 @@
     >
       <div class="modal-card contracts-modal">
         <div class="modal-header">
-          <h2>Client Contracts</h2>
+          <div class="modal-title-group">
+            <h2>Client Contracts</h2>
+            <span class="total-stars-pill" title="Total Contract Stars">
+              ★ {totalEarnedStars}/{CONTRACTS.length * 3}
+            </span>
+          </div>
           <button class="mini-close" onclick={() => (showContracts = false)}>✕</button>
         </div>
 
@@ -1055,6 +1164,7 @@
           {#each CONTRACTS as c}
             {@const cleared = progress.clearedIds.includes(c.id)}
             {@const unlocked = c.index < unlockedCount || cleared}
+            {@const stars = progress.bestStars?.[c.id] ?? (cleared ? 1 : 0)}
             <button
               class="contract-item"
               class:active={activeContractId === c.id}
@@ -1073,9 +1183,16 @@
                   </div>
                 </div>
               </div>
-              <div class="ci-sla">
-                <span>{c.slaUptime}% UP</span>
-                <span>≤{c.slaLatencyMs}ms</span>
+              <div class="ci-right">
+                <div class="ci-stars" aria-label="{stars} of 3 stars">
+                  {#each [1, 2, 3] as s}
+                    <span class="star-glyph" class:lit={stars >= s}>★</span>
+                  {/each}
+                </div>
+                <div class="ci-sla">
+                  <span>{c.slaUptime}% UP</span>
+                  <span>≤{c.slaLatencyMs}ms</span>
+                </div>
               </div>
             </button>
           {/each}
@@ -1104,6 +1221,13 @@
     <div class="modal-backdrop">
       <div class="modal-card result-modal" class:won={hudStatus === 'won'}>
         <div class="res-badge">{hudStatus === 'won' ? 'SLA CERTIFIED' : 'INSOLVENT'}</div>
+        {#if hudStatus === 'won'}
+          <div class="res-stars" aria-label="{hudEarnedStars} of 3 stars">
+            {#each [1, 2, 3] as s}
+              <span class="res-star" class:lit={hudEarnedStars >= s}>★</span>
+            {/each}
+          </div>
+        {/if}
         <h2>
           {hudStatus === 'won'
             ? `${currentContract.name} Cleared!`
@@ -1286,11 +1410,10 @@
 
   /* METRICS ROW */
   .hud-metrics {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .hud-metrics::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    column-gap: 5px;
+    overflow-x: visible;
   }
 
   .metric-chip {
@@ -1337,6 +1460,52 @@
   .m-tgt {
     font-size: 9px;
     color: #64748b;
+  }
+
+  .sparkline-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    flex: 0 0 auto;
+  }
+
+  .sla-sparkline {
+    width: 64px;
+    height: 18px;
+    display: block;
+  }
+
+  .spark-lbl {
+    font-size: 8px;
+    font-weight: 700;
+    color: #64748b;
+    font-family: ui-monospace, monospace;
+  }
+
+  .traffic-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    font-family: ui-monospace, monospace;
+    font-size: 9px;
+    font-weight: 700;
+    color: #cbd5e1;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .sla-bar-wrap {
@@ -1865,6 +2034,23 @@
     color: #f8fafc;
   }
 
+  .modal-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .total-stars-pill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.16);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    color: #fbbf24;
+    font-size: 11px;
+    font-weight: 800;
+    font-family: ui-monospace, monospace;
+  }
+
   .mini-close {
     width: 26px;
     height: 26px;
@@ -1952,6 +2138,30 @@
     font-family: ui-monospace, monospace;
   }
 
+  .ci-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .ci-stars {
+    display: inline-flex;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1;
+  }
+
+  .star-glyph {
+    color: #334155;
+  }
+
+  .star-glyph.lit {
+    color: #fbbf24;
+    text-shadow: 0 0 6px rgba(251, 191, 36, 0.45);
+  }
+
   .ci-sla {
     display: flex;
     flex-direction: column;
@@ -1966,6 +2176,24 @@
   /* RESULT MODAL */
   .result-modal {
     text-align: center;
+  }
+
+  .res-stars {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin: 4px 0 6px;
+    font-size: 26px;
+    line-height: 1;
+  }
+
+  .res-star {
+    color: #334155;
+  }
+
+  .res-star.lit {
+    color: #fbbf24;
+    text-shadow: 0 0 12px rgba(251, 191, 36, 0.55);
   }
 
   .res-badge {

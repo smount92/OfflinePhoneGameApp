@@ -235,7 +235,7 @@ export const MACHINE_META: Record<
     short: 'Asm',
     icon: '⚙',
     color: '#06b6d4',
-    hint: 'Tap placed Assembler to cycle recipe'
+    hint: 'Tap placed Assembler to pick recipe'
   }
 };
 
@@ -748,6 +748,32 @@ export function rotateMachine(factory: FactoryState, x: number, y: number, cw = 
   return { ok: true };
 }
 
+export function setAssemblerRecipe(
+  factory: FactoryState,
+  x: number,
+  y: number,
+  recipeId: RecipeId
+): RecipeDef | null {
+  if (!inBounds(factory, x, y)) return null;
+  const m = factory.grid[y][x].machine;
+  if (!m || m.type !== 'assembler') return null;
+  const nextRecipe = RECIPES[recipeId];
+  if (!nextRecipe) return null;
+  if (m.recipeId !== recipeId) {
+    m.recipeId = recipeId;
+    m.workProgress = 0;
+    // Keep only inputs still needed by the new recipe
+    const kept: Partial<Record<ItemId, number>> = {};
+    if (m.inputs) {
+      for (const k of Object.keys(nextRecipe.inputs) as ItemId[]) {
+        if (m.inputs[k]) kept[k] = m.inputs[k];
+      }
+    }
+    m.inputs = kept;
+  }
+  return nextRecipe;
+}
+
 export function cycleAssemblerRecipe(factory: FactoryState, x: number, y: number): RecipeDef | null {
   if (!inBounds(factory, x, y)) return null;
   const m = factory.grid[y][x].machine;
@@ -755,18 +781,7 @@ export function cycleAssemblerRecipe(factory: FactoryState, x: number, y: number
   const current = m.recipeId ?? 'iron_gear';
   const nextIdx = (RECIPE_ORDER.indexOf(current) + 1) % RECIPE_ORDER.length;
   const nextId = RECIPE_ORDER[nextIdx];
-  m.recipeId = nextId;
-  m.workProgress = 0;
-  // Keep only inputs still needed by the new recipe
-  const nextRecipe = RECIPES[nextId];
-  const kept: Partial<Record<ItemId, number>> = {};
-  if (m.inputs) {
-    for (const k of Object.keys(nextRecipe.inputs) as ItemId[]) {
-      if (m.inputs[k]) kept[k] = m.inputs[k];
-    }
-  }
-  m.inputs = kept;
-  return nextRecipe;
+  return setAssemblerRecipe(factory, x, y, nextId);
 }
 
 export function buyTechUpgrade(factory: FactoryState, techId: TechId): ActionResult {

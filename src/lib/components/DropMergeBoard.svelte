@@ -13,6 +13,7 @@
   let score = $state(0);
   let bestScore = $state(0);
   let nextTier = $state(0);
+  let paused = $state(false);
   let gameOver = $state(false);
   let restartTrigger = $state(0);
 
@@ -49,6 +50,7 @@
   }
 
   function restartGame() {
+    paused = false;
     gameOver = false;
     score = 0;
     restartTrigger++;
@@ -61,6 +63,11 @@
     } catch {
       // ignore
     }
+    const onVis = () => {
+      if (document.hidden && !gameOver) paused = true;
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
   });
 
   $effect(() => {
@@ -97,7 +104,7 @@
     const DANGER_Y = 92;
 
     function dropOrb() {
-      if (gameOver || dropCd > 0) return;
+      if (gameOver || paused || dropCd > 0) return;
       const r = TIERS[curTier].r;
       const x = Math.max(r + 6, Math.min(width - r - 6, aimX));
       orbs.push({ id: nextId++, tier: curTier, x, y: 46, vx: (Math.random() - 0.5) * 8, vy: 20, age: 0 });
@@ -117,16 +124,18 @@
 
     let pointerDown = false;
     function onPointerDown(e: PointerEvent) {
-      if (gameOver) return;
+      if (gameOver || paused) return;
       pointerDown = true;
       updateAim(e.clientX);
     }
     function onPointerMove(e: PointerEvent) {
+      if (paused) return;
       if (pointerDown || e.pointerType === 'mouse') updateAim(e.clientX);
     }
     function onPointerUp(e: PointerEvent) {
       if (!pointerDown) return;
       pointerDown = false;
+      if (paused) return;
       updateAim(e.clientX);
       dropOrb();
     }
@@ -142,9 +151,11 @@
     function tick(now: number) {
       const dt = Math.min(0.03, (now - lastTime) / 1000);
       lastTime = now;
-      if (dropCd > 0) dropCd -= dt;
 
-      if (!gameOver) {
+      if (!paused) {
+        if (dropCd > 0) dropCd -= dt;
+
+        if (!gameOver) {
         const subSteps = 4;
         const sdt = dt / subSteps;
         const gravity = 980;
@@ -261,6 +272,7 @@
         sp.life -= dt * 3;
         if (sp.life <= 0) sparks.splice(i, 1);
       }
+      }
 
       // ================= RENDER =================
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -348,11 +360,29 @@
     <div class="s-pill next-pill">
       Next <span class="next-dot" style:background={TIERS[nextTier].color}></span>
     </div>
+    {#if !gameOver}
+      <button
+        class="s-pill"
+        onclick={() => { paused = !paused; haptics.tap(); }}
+        aria-label={paused ? 'Resume' : 'Pause'}
+      >
+        {paused ? '▶' : '⏸'}
+      </button>
+    {/if}
     <button class="s-pill" onclick={restartGame}>↺</button>
   </div>
 
   <div class="tank-box">
     <canvas class="suika-canvas" bind:this={canvas}></canvas>
+    {#if paused && !gameOver}
+      <div class="over-mask">
+        <h2>Paused</h2>
+        <div class="pause-actions">
+          <button class="pill-btn primary" onclick={() => { paused = false; haptics.tap(); }}>▶ Resume</button>
+          <button class="pill-btn" onclick={restartGame}>↻ Restart</button>
+        </div>
+      </div>
+    {/if}
     {#if gameOver}
       <div class="over-mask">
         <h2>Overflowed!</h2>
@@ -433,4 +463,5 @@
 
   .over-mask h2 { margin: 0; font-size: 24px; }
   .over-mask p { margin: 0; color: var(--text-muted); }
+  .pause-actions { display: flex; gap: 10px; }
 </style>

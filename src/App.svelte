@@ -698,7 +698,7 @@
 {#if ready}
   <div class="app-shell">
     {#if activeGameId && currentSave}
-      <header class="game-header">
+      <header class="game-header top-bar">
         <button class="back-btn" onclick={goHome} aria-label="Home">←</button>
         <div class="title-block">
           <span class="g-title">{GAME_BY_ID[activeGameId].name}</span>
@@ -944,9 +944,12 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: calc(8px + var(--safe-top)) 10px 8px;
-    background: var(--surface);
+    padding: calc(8px + var(--safe-top)) calc(10px + var(--safe-right)) 8px calc(10px + var(--safe-left));
+    background: var(--glass-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--border);
+    box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.03);
     flex-shrink: 0;
   }
 
@@ -957,11 +960,18 @@
     border-radius: 10px;
     background: var(--surface-2);
     border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 var(--glass-highlight);
     font-size: 18px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    transition: transform 100ms ease, border-color 120ms ease;
+  }
+
+  .back-btn:active,
+  .hdr-mini:active {
+    transform: scale(0.92);
   }
 
   .title-block {
@@ -975,6 +985,9 @@
     font-size: 16px;
     font-weight: 700;
     line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .g-meta {
@@ -983,6 +996,39 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    .game-header,
+    .top-bar {
+      height: calc(34px + var(--safe-top));
+      min-height: 34px;
+      padding: var(--safe-top) calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
+      gap: 8px;
+    }
+
+    .back-btn,
+    .hdr-mini {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      font-size: 14px;
+    }
+
+    .title-block {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .g-title {
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .g-meta {
+      font-size: 11px;
+    }
   }
 
   .game-stage {
@@ -997,7 +1043,9 @@
   .win-overlay {
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.72);
+    background: rgba(3, 6, 14, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1006,9 +1054,11 @@
   }
 
   .win-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 20px;
+    background: var(--glass-bg);
+    backdrop-filter: blur(20px) saturate(1.25);
+    -webkit-backdrop-filter: blur(20px) saturate(1.25);
+    border: 1px solid var(--glass-border);
+    border-radius: 22px;
     padding: 24px 20px;
     width: 100%;
     max-width: 340px;
@@ -1017,6 +1067,9 @@
     flex-direction: column;
     align-items: center;
     gap: 10px;
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 20px 50px rgba(0, 0, 0, 0.52);
   }
 
   .win-icon {

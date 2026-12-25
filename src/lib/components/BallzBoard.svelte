@@ -15,6 +15,7 @@
   let ballCount = $state(1);
   let fastMode = $state(false);
   let isShooting = $state(false);
+  let paused = $state(false);
   let gameOver = $state(false);
   let restartTrigger = $state(0);
 
@@ -48,6 +49,7 @@
   }
 
   function restartGame() {
+    paused = false;
     gameOver = false;
     round = 1;
     ballCount = 1;
@@ -63,6 +65,11 @@
     } catch {
       // ignore
     }
+    const onVis = () => {
+      if (document.hidden && !gameOver) paused = true;
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
   });
 
   $effect(() => {
@@ -154,16 +161,20 @@
     }
 
     function onPointerDown(e: PointerEvent) {
-      if (gameOver || isShooting) return;
+      if (gameOver || paused || isShooting) return;
       aiming = true;
       updateAim(e.clientX, e.clientY);
     }
     function onPointerMove(e: PointerEvent) {
-      if (!aiming) return;
+      if (!aiming || paused) return;
       updateAim(e.clientX, e.clientY);
     }
     function onPointerUp() {
       if (!aiming) return;
+      if (paused) {
+        aiming = false;
+        return;
+      }
       aiming = false;
       isShooting = true;
       fireAngle = aimAngle;
@@ -190,6 +201,7 @@
       const { pad, cellW, cellH, floorY } = getMetrics();
       const ballR = 6.5;
 
+      if (!paused && !gameOver) {
       for (let st = 0; st < steps; st++) {
         const dt = rawDt;
         if (isShooting) {
@@ -283,6 +295,7 @@
             spawnRow(curRound);
           }
         }
+      }
       }
 
       // ================= RENDER =================
@@ -399,10 +412,28 @@
         ⏩ 3×
       </button>
     {/if}
+    {#if !gameOver}
+      <button
+        class="b-pill pause-btn"
+        onclick={() => { paused = !paused; haptics.tap(); }}
+        aria-label={paused ? 'Resume' : 'Pause'}
+      >
+        {paused ? '▶' : '⏸'}
+      </button>
+    {/if}
   </div>
 
   <div class="canvas-box">
     <canvas class="ballz-canvas" bind:this={canvas}></canvas>
+    {#if paused && !gameOver}
+      <div class="over-mask">
+        <h2>Paused</h2>
+        <div class="pause-actions">
+          <button class="pill-btn primary" onclick={() => { paused = false; haptics.tap(); }}>▶ Resume</button>
+          <button class="pill-btn" onclick={restartGame}>↻ Restart</button>
+        </div>
+      </div>
+    {/if}
     {#if gameOver}
       <div class="over-mask">
         <h2>Game Over</h2>
@@ -480,4 +511,5 @@
 
   .over-mask h2 { margin: 0; font-size: 24px; }
   .over-mask p { margin: 0; color: var(--text-muted); }
+  .pause-actions { display: flex; gap: 10px; }
 </style>

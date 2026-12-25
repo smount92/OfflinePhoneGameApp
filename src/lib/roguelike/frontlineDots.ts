@@ -57,6 +57,18 @@ export interface TacticalRipple {
   ttl: number;
   maxTtl: number;
   maxRadius: number;
+  filled?: boolean;
+}
+
+export interface CombatSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  ttl: number;
+  maxTtl: number;
+  size: number;
 }
 
 export interface ScenarioDef {
@@ -83,7 +95,7 @@ export interface ScenarioDef {
 }
 
 export interface FrontlineEvent {
-  type: 'capture' | 'unit-destroyed' | 'encircled' | 'victory' | 'defeat';
+  type: 'capture' | 'unit-destroyed' | 'encircled' | 'airstrike' | 'victory' | 'defeat';
   faction?: Faction;
   x?: number;
   y?: number;
@@ -105,11 +117,13 @@ export interface FrontlineSim {
   units: FrontlineUnit[];
   tracers: CombatTracer[];
   ripples: TacticalRipple[];
+  sparks: CombatSpark[];
   events: FrontlineEvent[];
   nextUnitId: number;
   elapsed: number;
   supplyTimer: number;
   aiTimer: number;
+  airstrikeCharge: number; // 0..1
   status: GameStatus;
   blueSupplyCells: Uint8Array;
   redSupplyCells: Uint8Array;
@@ -131,6 +145,9 @@ export const CITY_CAPTURE_RADIUS = 36;
 export const CAPTURE_TIME = 2.2;
 export const SUPPLY_INTERVAL = 0.4;
 export const ENEMY_ZOC_RADIUS = 34;
+export const AIRSTRIKE_CHARGE_TIME = 18;
+export const AIRSTRIKE_RADIUS = 58;
+export const AIRSTRIKE_DAMAGE = 95;
 
 export const UNIT_STATS: Record<
   UnitClass,
@@ -682,11 +699,13 @@ export function createFrontlineScenario(
     units,
     tracers: [],
     ripples: [],
+    sparks: [],
     events: [],
     nextUnitId,
     elapsed: 0,
     supplyTimer: 0,
     aiTimer: 0.4,
+    airstrikeCharge: 0.25,
     status: 'playing',
     blueSupplyCells: new Uint8Array(GRID_COLS * GRID_ROWS),
     redSupplyCells: new Uint8Array(GRID_COLS * GRID_ROWS),
@@ -880,6 +899,104 @@ export function toggleCityProduction(sim: FrontlineSim, cityId: string, faction:
   if (!city || city.owner !== faction) return null;
   city.producing = city.producing === 'light' ? 'heavy' : 'light';
   return city.producing;
+}
+
+function spawnSparks(
+  sim: FrontlineSim,
+  x: number,
+  y: number,
+  count: number,
+  colors: string[],
+  speedMin: number,
+  speedMax: number,
+  ttlMin: number,
+  ttlMax: number,
+  size = 2.2
+): void {
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = speedMin + Math.random() * (speedMax - speedMin);
+    const ttl = ttlMin + Math.random() * (ttlMax - ttlMin);
+    sim.sparks.push({
+      x,
+      y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      ttl,
+      maxTtl: ttl,
+      size: size * (0.75 + Math.random() * 0.5)
+    });
+  }
+}
+
+/** Deploy rechargeable Tactical Air-Strike / Artillery Barrage at world coordinates (x, y) */
+export function deployAirstrike(sim: FrontlineSim, x: number, y: number): boolean {
+  if (sim.status !== 'playing' || sim.airstrikeCharge < 1) return false;
+  const cx = Math.max(8, Math.min(sim.worldW - 8, x));
+  const cy = Math.max(8, Math.min(sim.worldH - 8, y));
+
+  sim.airstrikeCharge = 0;
+
+  let hitCount = 0;
+  for (let i = sim.units.length - 1; i >= 0; i--) {
+    const u = sim.units[i];
+    if (u.faction !== 'red') continue;
+    const dist = Math.hypot(u.x - cx, u.y - cy);
+    if (dist <= AIRSTRIKE_RADIUS) {
+      const falloff = dist <= AIRSTRIKE_RADIUS * 0.55 ? 1 : 1 - 0.45 * ((dist - AIRSTRIKE_RADIUS * 0.55) / (AIRSTRIKE_RADIUS * 0.45));
+      u.hp -= AIRSTRIKE_DAMAGE * falloff;
+      u.inCombatTimer = 2.6;
+      hitCount++;
+      if (u.hp <= 0) {
+        sim.stats.redLost++;
+        sim.ripples.push({
+          x: u.x,
+          y: u.y,
+          color: '#f87171',
+          ttl: 0.45,
+          maxTtl: 0.45,
+          maxRadius: u.unitClass === 'heavy' ? 30 : 22
+        });
+        spawnSparks(sim, u.x, u.y, 7, ['#fde047', '#fb923c', '#f87171', '#ffffff'], 35, 95, 0.2, 0.36, 2.4);
+        sim.events.push({ type: 'unit-destroyed', faction: 'red', x: u.x, y: u.y });
+        sim.units.splice(i, 1);
+      }
+    }
+  }
+
+  // Layered glowing blast shockwaves + burst sparks
+  sim.ripples.push(
+    {
+      x: cx,
+      y: cy,
+      color: '#f97316',
+      ttl: 0.65,
+      maxTtl: 0.65,
+      maxRadius: AIRSTRIKE_RADIUS + 14,
+      filled: true
+    },
+    {
+      x: cx,
+      y: cy,
+      color: '#fde047',
+      ttl: 0.42,
+      maxTtl: 0.42,
+      maxRadius: AIRSTRIKE_RADIUS * 0.72,
+      filled: true
+    }
+  );
+  spawnSparks(sim, cx, cy, 18, ['#ffffff', '#fef08a', '#fb923c', '#ef4444'], 45, 145, 0.25, 0.52, 2.8);
+
+  sim.events.push({
+    type: 'airstrike',
+    faction: 'blue',
+    x: cx,
+    y: cy,
+    label: hitCount > 0 ? `Barrage hit ${hitCount} division${hitCount > 1 ? 's' : ''}!` : 'Artillery Barrage!'
+  });
+
+  return true;
 }
 
 /** Real HOI4-style supply connectivity BFS avoiding mountains, water, and enemy ZOC */
@@ -1221,15 +1338,30 @@ function updateCombatAndAttrition(sim: FrontlineSim, dt: number): void {
 
       if (u.fireCooldown <= 0) {
         u.fireCooldown = u.unitClass === 'heavy' ? 0.52 : 0.34;
+        const hitX = bestTarget.x + (Math.random() - 0.5) * 6;
+        const hitY = bestTarget.y + (Math.random() - 0.5) * 6;
         sim.tracers.push({
           x1: u.x,
           y1: u.y,
-          x2: bestTarget.x + (Math.random() - 0.5) * 6,
-          y2: bestTarget.y + (Math.random() - 0.5) * 6,
+          x2: hitX,
+          y2: hitY,
           color: u.faction === 'blue' ? '#7dd3fc' : '#fca5a5',
           ttl: 0.14,
           maxTtl: 0.14
         });
+        // Crisp combat clash sparks on impact
+        spawnSparks(
+          sim,
+          hitX,
+          hitY,
+          u.unitClass === 'heavy' ? 4 : 3,
+          ['#ffffff', '#fde047', '#fb923c'],
+          28,
+          78,
+          0.14,
+          0.26,
+          u.unitClass === 'heavy' ? 2.4 : 1.9
+        );
       }
     } else if (u.supplied && u.inCombatTimer <= 0 && u.hp < u.maxHp) {
       // Supplied divisions slowly reinforce when out of combat
@@ -1251,6 +1383,18 @@ function updateCombatAndAttrition(sim: FrontlineSim, dt: number): void {
         maxTtl: 0.45,
         maxRadius: u.unitClass === 'heavy' ? 30 : 22
       });
+      spawnSparks(
+        sim,
+        u.x,
+        u.y,
+        u.unitClass === 'heavy' ? 10 : 7,
+        u.faction === 'blue' ? ['#ffffff', '#7dd3fc', '#fde047'] : ['#ffffff', '#fca5a5', '#fb923c'],
+        35,
+        95,
+        0.18,
+        0.36,
+        2.3
+      );
       sim.events.push({ type: 'unit-destroyed', faction: u.faction, x: u.x, y: u.y });
       sim.units.splice(i, 1);
     }
@@ -1407,6 +1551,20 @@ export function stepFrontline(sim: FrontlineSim, dtRaw: number): void {
   for (let i = sim.ripples.length - 1; i >= 0; i--) {
     sim.ripples[i].ttl -= dt;
     if (sim.ripples[i].ttl <= 0) sim.ripples.splice(i, 1);
+  }
+  for (let i = sim.sparks.length - 1; i >= 0; i--) {
+    const sp = sim.sparks[i];
+    sp.x += sp.vx * dt;
+    sp.y += sp.vy * dt;
+    sp.vx *= 0.92;
+    sp.vy *= 0.92;
+    sp.ttl -= dt;
+    if (sp.ttl <= 0) sim.sparks.splice(i, 1);
+  }
+
+  // Charge Tactical Air-Strike while Blue holds at least one city
+  if (sim.airstrikeCharge < 1 && sim.cities.some((c) => c.owner === 'blue')) {
+    sim.airstrikeCharge = Math.min(1, sim.airstrikeCharge + dt / AIRSTRIKE_CHARGE_TIME);
   }
 
   // Update simulation systems

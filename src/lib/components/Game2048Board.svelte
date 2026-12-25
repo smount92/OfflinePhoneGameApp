@@ -11,9 +11,21 @@
 
   type Dir = 'left' | 'right' | 'up' | 'down';
 
+  interface FloatPop {
+    id: number;
+    text: string;
+    row: number;
+    col: number;
+    big?: boolean;
+    isCombo?: boolean;
+  }
+
   let grid = $state<number[]>(Array(16).fill(0));
   let mergedCells = $state<Set<number>>(new Set());
   let spawnedCell = $state<number | null>(null);
+  let moveSeq = $state(0);
+  let floatPops = $state<FloatPop[]>([]);
+  let popSeq = 0;
   let score = $state(0);
   let bestScore = $state(0);
   let scoreDelta = $state<{ val: number; id: number } | null>(null);
@@ -68,6 +80,8 @@
     history = [];
     mergedCells = new Set();
     spawnedCell = second;
+    floatPops = [];
+    moveSeq++;
     gameOver = false;
     won2048 = false;
   }
@@ -127,10 +141,38 @@
     grid = next;
     mergedCells = merged;
     spawnedCell = spawned;
+    moveSeq++;
     score += totalGained;
 
     if (totalGained > 0) {
       scoreDelta = { val: totalGained, id: Date.now() };
+      const addedPops: FloatPop[] = [];
+      for (const mIdx of merged) {
+        const val = next[mIdx];
+        addedPops.push({
+          id: ++popSeq,
+          text: `+${val}`,
+          row: Math.floor(mIdx / 4),
+          col: mIdx % 4,
+          big: val >= 64
+        });
+      }
+      if (merged.size >= 2) {
+        addedPops.push({
+          id: ++popSeq,
+          text: `COMBO ×${merged.size}!`,
+          row: 1.5,
+          col: 1.5,
+          isCombo: true
+        });
+      }
+      if (addedPops.length > 0) {
+        const ids = new Set(addedPops.map((p) => p.id));
+        floatPops = [...floatPops.slice(-10), ...addedPops];
+        setTimeout(() => {
+          floatPops = floatPops.filter((p) => !ids.has(p.id));
+        }, 760);
+      }
       haptics.drop();
       sound.chime();
     } else {
@@ -171,6 +213,7 @@
     gameOver = false;
     mergedCells = new Set();
     spawnedCell = null;
+    floatPops = [];
     haptics.tap();
   }
 
@@ -232,20 +275,38 @@
     <div class="grid-2048">
       {#each grid as val, idx (idx)}
         {@const st = val ? tileStyle(val) : null}
+        {@const isMerged = mergedCells.has(idx)}
         <div
           class={[
             'tile-slot',
             val > 0 && 'filled',
-            mergedCells.has(idx) && 'merged',
+            isMerged && 'merged',
             spawnedCell === idx && 'spawned'
           ]}
           style:background={st ? st.bg : undefined}
           style:color={st ? st.fg : undefined}
           style:box-shadow={st?.glow}
         >
+          {#if isMerged}
+            {#key moveSeq}
+              <span class="merge-flash" aria-hidden="true"></span>
+            {/key}
+          {/if}
           {#if val > 0}
             <span class={['tile-num', val >= 1000 && 'small']}>{val}</span>
           {/if}
+        </div>
+      {/each}
+    </div>
+
+    <div class="float-layer" aria-hidden="true">
+      {#each floatPops as pop (pop.id)}
+        <div
+          class={['float-pop', pop.big && 'big', pop.isCombo && 'combo']}
+          style:left={`${((pop.col + 0.5) / 4) * 100}%`}
+          style:top={`${((pop.row + 0.5) / 4) * 100}%`}
+        >
+          {pop.text}
         </div>
       {/each}
     </div>
@@ -352,6 +413,7 @@
   }
 
   .tile-slot {
+    position: relative;
     border-radius: 12px;
     background: var(--surface-2);
     display: flex;
@@ -359,6 +421,7 @@
     justify-content: center;
     font-weight: 900;
     transition: background 120ms ease;
+    overflow: hidden;
   }
 
   .tile-slot.spawned {
@@ -366,7 +429,22 @@
   }
 
   .tile-slot.merged {
-    animation: mergePop 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: mergePop 210ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .merge-flash {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 72%);
+    box-shadow: inset 0 0 0 2.5px rgba(255, 255, 255, 0.9);
+    pointer-events: none;
+    animation: flashBurst 280ms ease-out forwards;
+  }
+
+  @keyframes flashBurst {
+    0% { opacity: 0.95; transform: scale(0.82); }
+    100% { opacity: 0; transform: scale(1.18); }
   }
 
   @keyframes spawnPop {
@@ -382,14 +460,66 @@
 
   @keyframes mergePop {
     0% {
-      transform: scale(0.85);
+      transform: scale(0.84);
+      filter: brightness(1.3);
     }
     55% {
-      transform: scale(1.13);
+      transform: scale(1.15);
+      filter: brightness(1.15);
     }
     100% {
       transform: scale(1);
+      filter: brightness(1);
     }
+  }
+
+  .float-layer {
+    position: absolute;
+    inset: 10px;
+    pointer-events: none;
+    z-index: 6;
+    overflow: hidden;
+  }
+
+  .float-pop {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-size: 16px;
+    font-weight: 900;
+    color: #fde047;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+    animation: scoreFloat 740ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    white-space: nowrap;
+  }
+
+  .float-pop.big {
+    font-size: 20px;
+    color: #fef08a;
+    text-shadow: 0 0 12px rgba(250, 204, 21, 0.75), 0 2px 6px rgba(0, 0, 0, 0.85);
+  }
+
+  .float-pop.combo {
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #f59e0b, #ec4899);
+    color: #ffffff;
+    font-size: 16px;
+    letter-spacing: 0.04em;
+    box-shadow: 0 8px 22px rgba(236, 72, 153, 0.55);
+    text-shadow: none;
+    animation: comboFloat 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes scoreFloat {
+    0% { opacity: 0; transform: translate(-50%, -15%) scale(0.7); }
+    22% { opacity: 1; transform: translate(-50%, -55%) scale(1.14); }
+    100% { opacity: 0; transform: translate(-50%, -145%) scale(0.95); }
+  }
+
+  @keyframes comboFloat {
+    0% { opacity: 0; transform: translate(-50%, -20%) scale(0.65); }
+    24% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+    100% { opacity: 0; transform: translate(-50%, -95%) scale(1); }
   }
 
   .tile-num {

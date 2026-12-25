@@ -119,6 +119,11 @@ export interface MetricBucket {
   incoming: number;
 }
 
+export interface SlaHistoryPoint {
+  uptimePct: number;
+  latencyMs: number;
+}
+
 export interface SysArchSim {
   contract: ContractDef;
   gridCols: number;
@@ -153,6 +158,8 @@ export interface SysArchSim {
   nextSparkSeq: number;
   bucketTimer: number;
   buckets: MetricBucket[];
+  historyTimer: number;
+  slaHistory: SlaHistoryPoint[];
   rngState: number;
   // Sandbox overrides
   sandboxRps: number;
@@ -630,6 +637,8 @@ export function createContractSim(target: number | string = 0): SysArchSim {
     nextSparkSeq: 1,
     bucketTimer: 0,
     buckets: Array.from({ length: BUCKET_COUNT }, emptyBucket),
+    historyTimer: 0,
+    slaHistory: [{ uptimePct: 100, latencyMs: 0 }],
     rngState: (contract.index + 7) * 2654435761,
     sandboxRps: SANDBOX_CONTRACT.baseRps,
     sandboxPostPct: 25,
@@ -1229,6 +1238,19 @@ export function stepSysArch(sim: SysArchSim, rawDt: number): void {
   sim.uptimePct = totalLegit > 0.01 ? (winServed / totalLegit) * 100 : 100;
   sim.avgLatencyMs = winLatWeight > 0.01 ? winLatSum / winLatWeight : 0;
 
+  // Record 20-second SLA telemetry sparkline (40 samples @ 0.5s)
+  sim.historyTimer += dt;
+  if (sim.historyTimer >= 0.5) {
+    sim.historyTimer -= 0.5;
+    sim.slaHistory.push({
+      uptimePct: sim.uptimePct,
+      latencyMs: sim.avgLatencyMs
+    });
+    if (sim.slaHistory.length > 40) {
+      sim.slaHistory.shift();
+    }
+  }
+
   // 7. SLA Hold Progress & Victory / Bankruptcy check
   if (!c.isSandbox) {
     const meetingSla =
@@ -1252,25 +1274,49 @@ export function stepSysArch(sim: SysArchSim, rawDt: number): void {
   }
 }
 
+export function calculateContractStars(sim: SysArchSim): 1 | 2 | 3 {
+  const c = sim.contract;
+  if (c.isSandbox) return 3;
+
+  const uptimeElite = sim.uptimePct >= Math.min(99.5, c.slaUptime + 2.5);
+  const latencyElite = sim.avgLatencyMs > 0 && sim.avgLatencyMs <= c.slaLatencyMs * 0.85;
+  const budgetEfficient = sim.cash >= c.startingCash * 0.45 && sim.netCashPerSec >= 0;
+
+  if (uptimeElite && budgetEfficient) return 3;
+  if (uptimeElite && latencyElite && sim.cash >= c.startingCash * 0.2) return 3;
+  if (uptimeElite || budgetEfficient || latencyElite) return 2;
+  return 1;
+}
+
 export interface SysArchProgress {
   clearedIds: string[];
   bestScores: Record<string, number>;
+  bestStars?: Record<string, 1 | 2 | 3>;
 }
 
 export function loadSysArchProgress(): SysArchProgress {
   if (typeof localStorage === 'undefined') {
-    return { clearedIds: [], bestScores: {} };
+    return { clearedIds: [], bestScores: {}, bestStars: {} };
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { clearedIds: [], bestScores: {} };
+    if (!raw) return { clearedIds: [], bestScores: {}, bestStars: {} };
     const parsed = JSON.parse(raw) as Partial<SysArchProgress>;
+    const rawStars =
+      parsed.bestStars && typeof parsed.bestStars === 'object' ? parsed.bestStars : {};
+    const bestStars: Record<string, 1 | 2 | 3> = {};
+    for (const [k, v] of Object.entries(rawStars)) {
+      if (v === 1 || v === 2 || v === 3) {
+        bestStars[k] = v;
+      }
+    }
     return {
       clearedIds: Array.isArray(parsed.clearedIds) ? parsed.clearedIds : [],
-      bestScores: parsed.bestScores && typeof parsed.bestScores === 'object' ? parsed.bestScores : {}
+      bestScores: parsed.bestScores && typeof parsed.bestScores === 'object' ? parsed.bestScores : {},
+      bestStars
     };
   } catch {
-    return { clearedIds: [], bestScores: {} };
+    return { clearedIds: [], bestScores: {}, bestStars: {} };
   }
 }
 

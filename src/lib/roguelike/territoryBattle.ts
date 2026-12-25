@@ -24,6 +24,14 @@ export interface TbRunMods {
 }
 
 export type TbBuildingKind = 'city' | 'factory' | 'bunker';
+export type TbMapStyle = 'continent' | 'archipelago' | 'twin-realms' | 'ring-world';
+
+export const TB_MAP_STYLES: { id: TbMapStyle; label: string; icon: string; desc: string }[] = [
+  { id: 'continent', label: 'Continent', icon: '🌍', desc: 'Classic connected supercontinent' },
+  { id: 'archipelago', label: 'Archipelago', icon: '🏝', desc: 'Island chains & naval warfare' },
+  { id: 'twin-realms', label: 'Twin Realms', icon: '⚔', desc: 'Two continents across a sea strait' },
+  { id: 'ring-world', label: 'Ring World', icon: '⭕', desc: 'Giant atoll around an inland sea' }
+];
 
 export interface TbBuilding {
   id: number;
@@ -72,6 +80,19 @@ export interface TbMissile {
   radius: number;
 }
 
+export interface TbNavalBoat {
+  id: number;
+  attackerId: number;
+  targetId: number; // 0 = neutral, >0 = rival nation
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  progress: number; // 0..1
+  troops: number;
+  speed: number; // progress per second
+}
+
 export interface TbExplosion {
   x: number;
   y: number;
@@ -83,6 +104,7 @@ export interface TbExplosion {
 
 export interface TbBattleState {
   act: number;
+  mapStyle: TbMapStyle;
   width: number;
   height: number;
   // -1 = water, 0 = neutral land, 1..N = nation id
@@ -92,6 +114,7 @@ export interface TbBattleState {
   buildings: TbBuilding[];
   waves: TbAttackWave[];
   missiles: TbMissile[];
+  boats: TbNavalBoat[];
   explosions: TbExplosion[];
   mods: TbRunMods;
   elapsed: number;
@@ -224,49 +247,132 @@ export function getMissileCost(mods: TbRunMods, isPlayer: boolean): number {
   return isPlayer ? Math.max(40, Math.round(90 * (1 - mods.buildingDiscount * 0.5))) : 110;
 }
 
-// Smooth organic continent generator using multi-octave metaballs
-export function createTerritoryBattle(act: number, mods: TbRunMods): TbBattleState {
-  const width = 84;
-  const height = 56;
+function generateTerrainGrid(
+  width: number,
+  height: number,
+  act: number,
+  mapStyle: TbMapStyle
+): { grid: Int8Array; validLand: number[] } {
   const grid = new Int8Array(width * height);
   grid.fill(-1);
 
-  // Place 6-8 overlapping continent blobs so we always get a rich connected landmass with bays/peninsulas
-  const blobs: { x: number; y: number; rx: number; ry: number }[] = [];
-  const blobCount = 7;
-  for (let i = 0; i < blobCount; i++) {
-    const ang = (Math.PI * 2 * i) / blobCount + Math.random() * 0.5;
-    const dist = i === 0 ? 0 : 12 + Math.random() * 14;
-    blobs.push({
-      x: width / 2 + Math.cos(ang) * dist * 1.2,
-      y: height / 2 + Math.sin(ang) * dist * 0.85,
-      rx: 15 + Math.random() * 11,
-      ry: 12 + Math.random() * 9
-    });
-  }
-
-  let landTotal = 0;
-  for (let y = 2; y < height - 2; y++) {
-    for (let x = 2; x < width - 2; x++) {
-      let field = 0;
-      for (const b of blobs) {
-        const dx = (x - b.x) / b.rx;
-        const dy = (y - b.y) / b.ry;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < 1.35) field += 1 / (0.35 + d2);
+  if (mapStyle === 'archipelago') {
+    // 7 distinct medium islands arranged across the ocean
+    const centers = [
+      { x: width * 0.2, y: height * 0.28, rx: 10.5, ry: 8.5 },
+      { x: width * 0.5, y: height * 0.22, rx: 11.5, ry: 7.5 },
+      { x: width * 0.8, y: height * 0.28, rx: 10.5, ry: 8.5 },
+      { x: width * 0.18, y: height * 0.72, rx: 11, ry: 8.5 },
+      { x: width * 0.5, y: height * 0.78, rx: 11.5, ry: 8 },
+      { x: width * 0.82, y: height * 0.72, rx: 10.5, ry: 8.5 },
+      { x: width * 0.5, y: height * 0.5, rx: 9.5, ry: 7.5 }
+    ];
+    for (const c of centers) {
+      c.x += (Math.random() - 0.5) * 5;
+      c.y += (Math.random() - 0.5) * 4;
+      c.rx += (Math.random() - 0.5) * 2.2;
+      c.ry += (Math.random() - 0.5) * 1.8;
+    }
+    for (let y = 2; y < height - 2; y++) {
+      for (let x = 2; x < width - 2; x++) {
+        let best = 0;
+        for (const c of centers) {
+          const dx = (x - c.x) / c.rx;
+          const dy = (y - c.y) / c.ry;
+          const val = 1 - (dx * dx + dy * dy);
+          if (val > best) best = val;
+        }
+        const wave = Math.sin(x * 0.34 + act) * Math.cos(y * 0.36 - act) * 0.16;
+        if (best + wave > 0.08) {
+          grid[y * width + x] = 0;
+        }
       }
-      // Subtle coastal noise
-      const wave = Math.sin(x * 0.27 + act) * Math.cos(y * 0.31 - act) * 0.16;
-      if (field + wave >= 1.38) {
-        grid[y * width + x] = 0;
-        landTotal++;
+    }
+  } else if (mapStyle === 'twin-realms') {
+    // Two large continents separated by a navigable central sea strait
+    const blobs = [
+      // West Realm
+      { x: width * 0.23, y: height * 0.3, rx: 14, ry: 12 },
+      { x: width * 0.21, y: height * 0.68, rx: 14.5, ry: 12 },
+      { x: width * 0.28, y: height * 0.5, rx: 11.5, ry: 14 },
+      // East Realm
+      { x: width * 0.77, y: height * 0.3, rx: 14, ry: 12 },
+      { x: width * 0.79, y: height * 0.68, rx: 14.5, ry: 12 },
+      { x: width * 0.72, y: height * 0.5, rx: 11.5, ry: 14 }
+    ];
+    for (let y = 2; y < height - 2; y++) {
+      const straitCenter = width / 2 + Math.sin(y * 0.14 + act) * 2.8;
+      for (let x = 2; x < width - 2; x++) {
+        if (Math.abs(x - straitCenter) < 4.8) continue; // Keep ocean channel open
+        let field = 0;
+        for (const b of blobs) {
+          const dx = (x - b.x) / b.rx;
+          const dy = (y - b.y) / b.ry;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 1.35) field += 1 / (0.35 + d2);
+        }
+        const wave = Math.sin(x * 0.29 + act) * Math.cos(y * 0.31 - act) * 0.15;
+        if (field + wave >= 1.28) {
+          grid[y * width + x] = 0;
+        }
+      }
+    }
+  } else if (mapStyle === 'ring-world') {
+    // Giant elliptical ring continent surrounding an inland sea + small central citadel island
+    const cx = width / 2;
+    const cy = height / 2;
+    for (let y = 2; y < height - 2; y++) {
+      for (let x = 2; x < width - 2; x++) {
+        const nx = (x - cx) / (width * 0.41);
+        const ny = (y - cy) / (height * 0.41);
+        const r = Math.hypot(nx, ny);
+        const ang = Math.atan2(ny, nx);
+        const wobble = Math.sin(ang * 5 + act) * 0.055 + Math.cos(ang * 3 - act) * 0.045;
+        const onRing = r >= 0.48 + wobble && r <= 0.96 + wobble;
+        const onCenterIsle = r <= 0.24 + wobble * 0.5;
+        if (onRing || onCenterIsle) {
+          grid[y * width + x] = 0;
+        }
+      }
+    }
+  } else {
+    // Default 'continent': smooth organic connected continent using multi-octave metaballs
+    const blobs: { x: number; y: number; rx: number; ry: number }[] = [];
+    const blobCount = 7;
+    for (let i = 0; i < blobCount; i++) {
+      const ang = (Math.PI * 2 * i) / blobCount + Math.random() * 0.5;
+      const dist = i === 0 ? 0 : 12 + Math.random() * 14;
+      blobs.push({
+        x: width / 2 + Math.cos(ang) * dist * 1.2,
+        y: height / 2 + Math.sin(ang) * dist * 0.85,
+        rx: 15 + Math.random() * 11,
+        ry: 12 + Math.random() * 9
+      });
+    }
+
+    for (let y = 2; y < height - 2; y++) {
+      for (let x = 2; x < width - 2; x++) {
+        let field = 0;
+        for (const b of blobs) {
+          const dx = (x - b.x) / b.rx;
+          const dy = (y - b.y) / b.ry;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 1.35) field += 1 / (0.35 + d2);
+        }
+        const wave = Math.sin(x * 0.27 + act) * Math.cos(y * 0.31 - act) * 0.16;
+        if (field + wave >= 1.38) {
+          grid[y * width + x] = 0;
+        }
       }
     }
   }
 
-  // Keep largest connected land component
+  // Connected-component filtering:
+  // For 'continent', keep only the single largest landmass.
+  // For multi-island / split maps, keep all substantial landmasses (>= 35 tiles).
   const visited = new Uint8Array(width * height);
-  let bestComp: number[] = [];
+  const comps: number[][] = [];
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   for (let i = 0; i < grid.length; i++) {
     if (grid[i] !== 0 || visited[i]) continue;
     const comp: number[] = [];
@@ -277,9 +383,6 @@ export function createTerritoryBattle(act: number, mods: TbRunMods): TbBattleSta
       comp.push(cur);
       const cx = cur % width;
       const cy = Math.floor(cur / width);
-      const dirs = [
-        [1, 0], [-1, 0], [0, 1], [0, -1]
-      ];
       for (const [dx, dy] of dirs) {
         const nx = cx + dx;
         const ny = cy + dy;
@@ -291,16 +394,47 @@ export function createTerritoryBattle(act: number, mods: TbRunMods): TbBattleSta
         }
       }
     }
-    if (comp.length > bestComp.length) bestComp = comp;
+    comps.push(comp);
   }
-  grid.fill(-1);
-  for (const idx of bestComp) grid[idx] = 0;
-  landTotal = bestComp.length;
+  comps.sort((a, b) => b.length - a.length);
 
-  // Spawn 4..9 nations well-spaced across the landmass
+  grid.fill(-1);
+  const validLand: number[] = [];
+  if (mapStyle === 'continent') {
+    const best = comps[0] ?? [];
+    for (const idx of best) {
+      grid[idx] = 0;
+      validLand.push(idx);
+    }
+  } else {
+    const kept = comps.filter((c) => c.length >= 35);
+    const use = kept.length > 0 ? kept : comps.slice(0, 1);
+    for (const c of use) {
+      for (const idx of c) {
+        grid[idx] = 0;
+        validLand.push(idx);
+      }
+    }
+  }
+
+  return { grid, validLand };
+}
+
+// Smooth organic map generator supporting 4 archetypes (defaults to 'continent')
+export function createTerritoryBattle(
+  act: number,
+  mods: TbRunMods,
+  mapStyle: TbMapStyle = 'continent'
+): TbBattleState {
+  const width = 84;
+  const height = 56;
+  const { grid, validLand } = generateTerrainGrid(width, height, act, mapStyle);
+  const landTotal = validLand.length;
+
+  // Spawn 4..9 nations well-spaced across the landmass(es)
   const nationCount = Math.min(NATION_PALETTE.length, 3 + act); // Act 1: 4 nations -> Act 6-8: 9 nations
   const spawns: { x: number; y: number }[] = [];
-  const firstIdx = bestComp[Math.floor(Math.random() * bestComp.length)];
+  const firstIdx = validLand[Math.floor(Math.random() * validLand.length)];
   spawns.push({ x: firstIdx % width, y: Math.floor(firstIdx / width) });
 
   for (let n = 1; n < nationCount; n++) {
@@ -308,7 +442,7 @@ export function createTerritoryBattle(act: number, mods: TbRunMods): TbBattleSta
     let bestMinD = -1;
     // Sample 160 candidate land cells
     for (let s = 0; s < 160; s++) {
-      const idx = bestComp[Math.floor(Math.random() * bestComp.length)];
+      const idx = validLand[Math.floor(Math.random() * validLand.length)];
       const x = idx % width;
       const y = Math.floor(idx / width);
       let minD = Infinity;
@@ -376,6 +510,7 @@ export function createTerritoryBattle(act: number, mods: TbRunMods): TbBattleSta
 
   const battle: TbBattleState = {
     act,
+    mapStyle,
     width,
     height,
     grid,
@@ -384,6 +519,7 @@ export function createTerritoryBattle(act: number, mods: TbRunMods): TbBattleSta
     buildings,
     waves: [],
     missiles: [],
+    boats: [],
     explosions: [],
     mods,
     elapsed: 0,
@@ -500,6 +636,95 @@ export function launchAttack(
     troopsLeft: send,
     speedAccum: 0,
     frontier
+  });
+  return true;
+}
+
+function isCoastalTile(b: TbBattleState, x: number, y: number): boolean {
+  const { width, height, grid } = b;
+  const idx = y * width + x;
+  return (
+    (x > 0 && grid[idx - 1] === -1) ||
+    (x + 1 < width && grid[idx + 1] === -1) ||
+    (y > 0 && grid[idx - width] === -1) ||
+    (y + 1 < height && grid[idx + width] === -1)
+  );
+}
+
+/** Launch a Naval / Sea Invasion across water when no land border is shared */
+export function launchNavalInvasion(
+  b: TbBattleState,
+  attackerId: number,
+  toX: number,
+  toY: number,
+  fraction: number
+): boolean {
+  if (b.status !== 'playing') return false;
+  if (toX < 0 || toX >= b.width || toY < 0 || toY >= b.height) return false;
+
+  const targetId = b.grid[toY * b.width + toX];
+  if (targetId < 0 || targetId === attackerId) return false;
+
+  const atk = b.nations[attackerId - 1];
+  if (!atk || !atk.alive || atk.troops < 40) return false;
+
+  // Find attacker's coastal tile closest to target
+  let bestFromX = -1;
+  let bestFromY = -1;
+  let bestFromD = Infinity;
+  const { width, height, grid } = b;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (grid[y * width + x] !== attackerId) continue;
+      if (!isCoastalTile(b, x, y)) continue;
+      const d = Math.hypot(x - toX, y - toY);
+      if (d < bestFromD) {
+        bestFromD = d;
+        bestFromX = x;
+        bestFromY = y;
+      }
+    }
+  }
+  if (bestFromX === -1) return false;
+
+  // Snap landing point to nearest coastal tile of targetId within radius 12 of tapped point (or tapped tile itself)
+  let landX = toX;
+  let landY = toY;
+  if (!isCoastalTile(b, toX, toY)) {
+    let bestLandD = Infinity;
+    for (let dy = -12; dy <= 12; dy++) {
+      for (let dx = -12; dx <= 12; dx++) {
+        const nx = toX + dx;
+        const ny = toY + dy;
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+        if (grid[ny * width + nx] !== targetId) continue;
+        if (!isCoastalTile(b, nx, ny)) continue;
+        const d = Math.hypot(nx - bestFromX, ny - bestFromY) + Math.hypot(dx, dy) * 0.45;
+        if (d < bestLandD) {
+          bestLandD = d;
+          landX = nx;
+          landY = ny;
+        }
+      }
+    }
+  }
+
+  const send = Math.floor(atk.troops * Math.min(0.95, Math.max(0.15, fraction)));
+  if (send < 30) return false;
+  atk.troops -= send;
+
+  const dist = Math.max(6, Math.hypot(landX - bestFromX, landY - bestFromY));
+  b.boats.push({
+    id: b.nextId++,
+    attackerId,
+    targetId,
+    fromX: bestFromX,
+    fromY: bestFromY,
+    toX: landX,
+    toY: landY,
+    progress: 0,
+    troops: send,
+    speed: 13 / dist
   });
   return true;
 }
@@ -741,6 +966,81 @@ export function stepTerritoryBattle(b: TbBattleState, dt: number): {
     }
   }
 
+  // 3.5 Advance Naval Invasion Boats
+  for (let i = b.boats.length - 1; i >= 0; i--) {
+    const boat = b.boats[i];
+    const atk = b.nations[boat.attackerId - 1];
+    if (!atk || !atk.alive) {
+      b.boats.splice(i, 1);
+      continue;
+    }
+    const speedMult = atk.isPlayer ? b.mods.waveSpeedMult : 1 + (b.act - 1) * 0.06;
+    boat.progress += boat.speed * speedMult * dt;
+    if (boat.progress >= 1) {
+      b.boats.splice(i, 1);
+      const beachhead: number[] = [];
+      let troopsLeft = boat.troops;
+      const atkMult = atk.isPlayer ? b.mods.attackPowerMult : 1 + (b.act - 1) * 0.06;
+      // Establish beachhead in a small coastal radius
+      for (let r = 0; r <= 2 && troopsLeft > 1; r++) {
+        for (let dy = -r; dy <= r && troopsLeft > 1; dy++) {
+          for (let dx = -r; dx <= r && troopsLeft > 1; dx++) {
+            if (dx * dx + dy * dy > r * r + 1) continue;
+            const nx = boat.toX + dx;
+            const ny = boat.toY + dy;
+            if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+            const ni = ny * width + nx;
+            const curOwner = grid[ni];
+            if (curOwner < 0 || curOwner === boat.attackerId) continue;
+            if (curOwner !== boat.targetId && curOwner !== 0) continue;
+
+            const rawCost = tileDefenseCost(b, nx, ny, curOwner);
+            const effCost = rawCost / atkMult;
+            if (troopsLeft >= effCost) {
+              troopsLeft -= effCost;
+              grid[ni] = boat.attackerId;
+              beachhead.push(ni);
+              tilesChanged = true;
+              if (curOwner > 0) {
+                const def = b.nations[curOwner - 1];
+                if (def) def.troops = Math.max(0, def.troops - rawCost * 0.65);
+                if (atk.isPlayer && b.mods.plunderRate > 0) atk.gold += b.mods.plunderRate;
+              }
+            }
+          }
+        }
+      }
+
+      b.explosions.push({
+        x: boat.toX,
+        y: boat.toY,
+        r: 0.8,
+        maxR: 3.4,
+        life: 1,
+        color: '#38bdf8'
+      });
+
+      if (beachhead.length > 0 && troopsLeft > 5) {
+        const existing = b.waves.find((w) => w.attackerId === boat.attackerId && w.targetId === boat.targetId);
+        if (existing) {
+          existing.troopsLeft += troopsLeft;
+          existing.frontier.push(...beachhead);
+        } else {
+          b.waves.push({
+            id: b.nextId++,
+            attackerId: boat.attackerId,
+            targetId: boat.targetId,
+            troopsLeft,
+            speedAccum: 0,
+            frontier: beachhead
+          });
+        }
+      } else if (troopsLeft > 0) {
+        atk.troops = Math.min(atk.maxTroops, atk.troops + troopsLeft);
+      }
+    }
+  }
+
   // 4. Explosions decay
   for (let i = b.explosions.length - 1; i >= 0; i--) {
     const ex = b.explosions[i];
@@ -785,6 +1085,25 @@ export function stepTerritoryBattle(b: TbBattleState, dt: number): {
         }
         if (bestTarget !== -1 && bestScore > -120) {
           launchAttack(b, n.id, bestTarget, 0.42);
+        } else if (b.mapStyle !== 'continent' && n.troops > n.maxTroops * 0.55 && b.boats.filter((bt) => bt.attackerId === n.id).length === 0) {
+          // On multi-island maps, AI can launch a naval invasion across water!
+          let bestSeaTarget: { x: number; y: number } | null = null;
+          let bestDist = Infinity;
+          for (let s = 0; s < 28; s++) {
+            const rx = Math.floor(Math.random() * width);
+            const ry = Math.floor(Math.random() * height);
+            const o = grid[ry * width + rx];
+            if (o >= 0 && o !== n.id) {
+              const d = Math.hypot(rx - n.centroidX, ry - n.centroidY);
+              if (d < bestDist) {
+                bestDist = d;
+                bestSeaTarget = { x: rx, y: ry };
+              }
+            }
+          }
+          if (bestSeaTarget) {
+            launchNavalInvasion(b, n.id, bestSeaTarget.x, bestSeaTarget.y, 0.38);
+          }
         }
       }
     }

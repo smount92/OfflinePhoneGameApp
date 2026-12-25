@@ -47,6 +47,36 @@
   }
   let undoStack = $state<TurnSnapshot[]>([]);
 
+  interface DicePopup {
+    id: number;
+    targetKey: string;
+    text: string;
+    kind: 'dmg' | 'shield' | 'heal' | 'poison' | 'mana' | 'weaken';
+    offsetX: number;
+  }
+  let popups = $state<DicePopup[]>([]);
+  let nextPopupId = 1;
+  let hitIds = $state<Record<string, boolean>>({});
+  const BOSS_WAVES = new Set([6, 11, 16]);
+
+  function spawnPopup(targetKey: string, text: string, kind: DicePopup['kind']) {
+    const id = nextPopupId++;
+    const offsetX = Math.round((Math.random() - 0.5) * 22);
+    popups = [...popups, { id, targetKey, text, kind, offsetX }];
+    setTimeout(() => {
+      popups = popups.filter((p) => p.id !== id);
+    }, 860);
+  }
+
+  function triggerHit(targetKey: string) {
+    hitIds = { ...hitIds, [targetKey]: true };
+    setTimeout(() => {
+      const next = { ...hitIds };
+      delete next[targetKey];
+      hitIds = next;
+    }, 240);
+  }
+
   function showBanner(msg: string) {
     combatBanner = msg;
     setTimeout(() => {
@@ -94,6 +124,8 @@
     wave = 1;
     mana = 0;
     items = [];
+    popups = [];
+    hitIds = {};
     mods = createInitialRunMods();
     heroes = createStartingParty();
     enemies = spawnEnemyWave(1, heroes, difficulty);
@@ -187,9 +219,11 @@
         pushUndo();
         if (h.hp <= 0) {
           h.hp = Math.min(h.maxHp, face.value);
+          spawnPopup(h.id, `+${face.value} HP`, 'heal');
           showBanner(`🪽 Revived ${h.name}!`);
         } else {
           h.hp = Math.min(h.maxHp, h.hp + face.value);
+          spawnPopup(h.id, `+${face.value} HP`, 'heal');
         }
         actor.used = true;
         selectedHeroIdx = null;
@@ -215,7 +249,9 @@
       if (mana < 2) return;
       pushUndo();
       mana -= 2;
-      h.shield += 2 + mods.spellPower;
+      const wardAmt = 2 + mods.spellPower;
+      h.shield += wardAmt;
+      spawnPopup(h.id, `+${wardAmt} 🛡`, 'shield');
       selectedSpell = null;
       heroes = [...heroes];
       haptics.drop();
@@ -230,11 +266,13 @@
         pushUndo();
         if (face.kind === 'shield') {
           h.shield += face.value;
+          spawnPopup(h.id, `+${face.value} 🛡`, 'shield');
           if (mods.mirrorShield) mana += 1;
         }
         if (face.kind === 'heal') {
           h.hp = Math.min(h.maxHp, h.hp + face.value);
           h.poison = 0;
+          spawnPopup(h.id, `+${face.value} HP`, 'heal');
         }
         actor.used = true;
         selectedHeroIdx = null;
@@ -255,6 +293,7 @@
     if (face.kind === 'mana') {
       pushUndo();
       mana += face.value;
+      spawnPopup(h.id, `+${face.value} ✦`, 'mana');
       h.used = true;
       heroes = [...heroes];
       haptics.drop();
@@ -265,9 +304,17 @@
     if (face.kind === 'cleave') {
       pushUndo();
       for (const e of enemies) {
-        if (e.hp > 0) e.hp = Math.max(0, e.hp - calcDamage(face.value, e));
+        if (e.hp > 0) {
+          const d = calcDamage(face.value, e);
+          e.hp = Math.max(0, e.hp - d);
+          spawnPopup(e.id, `-${d}`, 'dmg');
+          triggerHit(e.id);
+        }
       }
-      if (mods.vampiric) h.hp = Math.min(h.maxHp, h.hp + 1);
+      if (mods.vampiric) {
+        h.hp = Math.min(h.maxHp, h.hp + 1);
+        spawnPopup(h.id, '+1 HP', 'heal');
+      }
       h.used = true;
       heroes = [...heroes];
       enemies = [...enemies];
@@ -291,7 +338,10 @@
       if (mana < 2) return;
       pushUndo();
       mana -= 2;
-      e.hp = Math.max(0, e.hp - (2 + mods.spellPower));
+      const zapDmg = 2 + mods.spellPower;
+      e.hp = Math.max(0, e.hp - zapDmg);
+      spawnPopup(e.id, `-${zapDmg}`, 'dmg');
+      triggerHit(e.id);
       selectedSpell = null;
       enemies = [...enemies];
       haptics.drop();
@@ -306,16 +356,26 @@
       if (!actor.used && (face.kind === 'damage' || face.kind === 'poison' || face.kind === 'weaken')) {
         pushUndo();
         if (face.kind === 'damage') {
-          e.hp = Math.max(0, e.hp - calcDamage(face.value, e));
-          if (mods.vampiric) actor.hp = Math.min(actor.maxHp, actor.hp + 1);
+          const d = calcDamage(face.value, e);
+          e.hp = Math.max(0, e.hp - d);
+          spawnPopup(e.id, `-${d}`, 'dmg');
+          triggerHit(e.id);
+          if (mods.vampiric) {
+            actor.hp = Math.min(actor.maxHp, actor.hp + 1);
+            spawnPopup(actor.id, '+1 HP', 'heal');
+          }
         }
         if (face.kind === 'poison') {
           e.hp = Math.max(0, e.hp - 1);
           e.poison += face.value;
+          spawnPopup(e.id, `-1 ☠${face.value}`, 'poison');
+          triggerHit(e.id);
         }
         if (face.kind === 'weaken') {
           e.hp = Math.max(0, e.hp - 1);
           e.intentDmg = Math.max(0, e.intentDmg - face.value);
+          spawnPopup(e.id, `⬇-${face.value}`, 'weaken');
+          triggerHit(e.id);
           showBanner(`⬇ Weakened ${e.name} (−${face.value} ATK)`);
         }
         actor.used = true;
@@ -334,7 +394,13 @@
     pushUndo();
     mana -= 4;
     const dmg = 3 + mods.spellPower;
-    for (const e of enemies) if (e.hp > 0) e.hp = Math.max(0, e.hp - dmg);
+    for (const e of enemies) {
+      if (e.hp > 0) {
+        e.hp = Math.max(0, e.hp - dmg);
+        spawnPopup(e.id, `-${dmg}`, 'dmg');
+        triggerHit(e.id);
+      }
+    }
     enemies = [...enemies];
     haptics.win();
     sound.chime();
@@ -346,6 +412,8 @@
     for (const e of enemies) {
       if (e.hp > 0 && e.poison > 0) {
         e.hp = Math.max(0, e.hp - e.poison);
+        spawnPopup(e.id, `☠-${e.poison}`, 'poison');
+        triggerHit(e.id);
       }
     }
     if (checkWaveCleared()) return;
@@ -357,8 +425,15 @@
         if (!h || h.hp <= 0) continue;
         const blocked = Math.min(h.shield, e.intentDmg);
         h.shield -= blocked;
-        h.hp = Math.max(0, h.hp - (e.intentDmg - blocked));
-        if (e.intentPoison && e.intentDmg > blocked) {
+        const dmgTaken = e.intentDmg - blocked;
+        h.hp = Math.max(0, h.hp - dmgTaken);
+        if (dmgTaken > 0) {
+          spawnPopup(h.id, `-${dmgTaken}`, 'dmg');
+          triggerHit(h.id);
+        } else if (blocked > 0) {
+          spawnPopup(h.id, '🛡 Blocked', 'shield');
+        }
+        if (e.intentPoison && dmgTaken > 0) {
           h.poison += e.intentPoison;
         }
       }
@@ -367,8 +442,11 @@
     // Hero poison ticks
     for (const h of heroes) {
       if (h.hp > 0 && h.poison > 0) {
-        h.hp = Math.max(0, h.hp - h.poison);
+        const pTick = h.poison;
+        h.hp = Math.max(0, h.hp - pTick);
         h.poison = Math.max(0, h.poison - 1);
+        spawnPopup(h.id, `☠-${pTick}`, 'poison');
+        triggerHit(h.id);
       }
     }
 
@@ -408,6 +486,8 @@
       }
     }
     wave++;
+    popups = [];
+    hitIds = {};
     heroes = [...heroes];
     enemies = spawnEnemyWave(wave, heroes, difficulty);
     haptics.drop();
@@ -431,6 +511,27 @@
     </button>
   </div>
 
+  <!-- Boss Milestone Progress Strip (16 Waves · Bosses at 6, 11, 16) -->
+  <div class="wave-strip" aria-label={`Expedition progress: Wave ${wave} of ${MAX_DICE_WAVES}`}>
+    {#each Array(MAX_DICE_WAVES) as _, idx (idx)}
+      {@const w = idx + 1}
+      {@const isBoss = BOSS_WAVES.has(w)}
+      <span
+        class={[
+          'w-dot',
+          w < wave && 'cleared',
+          w === wave && 'current',
+          isBoss && 'boss-node'
+        ]}
+        title={isBoss ? `Wave ${w} — Boss` : `Wave ${w}`}
+      >
+        {#if isBoss}
+          <span class="w-crown">{w === 16 ? '🐉' : '💀'}</span>
+        {/if}
+      </span>
+    {/each}
+  </div>
+
   {#if items.length > 0}
     <div class="items-strip">
       {#each items as it (it.id)}
@@ -450,10 +551,22 @@
     {#each enemies as e, i (e.id)}
       {#if e.hp > 0}
         <button
-          class={['enemy-card', e.boss && 'boss', (selectedHeroIdx !== null || selectedSpell === 'burst-dmg') && 'targetable']}
+          class={[
+            'enemy-card',
+            e.boss && 'boss',
+            (selectedHeroIdx !== null || selectedSpell === 'burst-dmg') && 'targetable',
+            hitIds[e.id] && 'hit-flash'
+          ]}
           style:--ec={e.color}
           onclick={() => handleEnemyTap(i)}
         >
+          <div class="popup-layer">
+            {#each popups.filter((p) => p.targetKey === e.id) as pop (pop.id)}
+              <span class={['dt-pop', `dp-${pop.kind}`]} style:--ox={`${pop.offsetX}px`}>
+                {pop.text}
+              </span>
+            {/each}
+          </div>
           <div class="e-intent">
             ⚔ {e.intentDmg}{#if e.intentPoison}+☠{e.intentPoison}{/if} → {e.targetHeroIdx === -1 ? 'ALL' : heroes[e.targetHeroIdx]?.name ?? '?'}
           </div>
@@ -464,6 +577,16 @@
             {e.hp}/{e.maxHp} {#if e.poison > 0}<span class="psn">☠{e.poison}</span>{/if}
           </div>
         </button>
+      {:else if popups.some((p) => p.targetKey === e.id)}
+        <div class="enemy-ghost">
+          <div class="popup-layer">
+            {#each popups.filter((p) => p.targetKey === e.id) as pop (pop.id)}
+              <span class={['dt-pop', `dp-${pop.kind}`]} style:--ox={`${pop.offsetX}px`}>
+                {pop.text}
+              </span>
+            {/each}
+          </div>
+        </div>
       {/if}
     {/each}
   </div>
@@ -502,9 +625,17 @@
           'hero-row',
           h.hp <= 0 && 'dead',
           selectedHeroIdx === i && 'selected',
-          lethal && 'lethal'
+          lethal && 'lethal',
+          hitIds[h.id] && 'hit-flash'
         ]}
       >
+        <div class="popup-layer hero-pop-layer">
+          {#each popups.filter((p) => p.targetKey === h.id) as pop (pop.id)}
+            <span class={['dt-pop', `dp-${pop.kind}`]} style:--ox={`${pop.offsetX}px`}>
+              {pop.text}
+            </span>
+          {/each}
+        </div>
         <button class="h-info-btn" title="Inspect hero die" onclick={() => (inspectedHero = h)}>
           <span class="h-avatar" style:border-color={h.color}>{h.icon}</span>
           <span class="info-dot">ⓘ</span>
@@ -646,6 +777,60 @@
 
   .dt-pill.mana { color: #38bdf8; border-color: rgba(56, 189, 248, 0.45); }
 
+  .wave-strip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin: 0 auto;
+  }
+
+  .w-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(148, 163, 184, 0.28);
+    transition: transform 180ms ease, background 180ms ease, box-shadow 180ms ease;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .w-dot.cleared {
+    background: #34d399;
+    box-shadow: 0 0 6px rgba(52, 211, 153, 0.55);
+  }
+  .w-dot.current {
+    background: #facc15;
+    transform: scale(1.3);
+    box-shadow: 0 0 8px rgba(250, 204, 21, 0.85);
+  }
+  .w-dot.boss-node {
+    width: 15px;
+    height: 15px;
+    border-radius: 5px;
+    background: rgba(239, 68, 68, 0.2);
+    border: 1px solid rgba(239, 68, 68, 0.65);
+  }
+  .w-dot.boss-node.cleared {
+    background: rgba(52, 211, 153, 0.25);
+    border-color: #34d399;
+  }
+  .w-dot.boss-node.current {
+    background: rgba(239, 68, 68, 0.45);
+    border-color: #facc15;
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.75);
+    transform: scale(1.15);
+  }
+  .w-crown {
+    font-size: 9px;
+    line-height: 1;
+  }
+
   .items-strip {
     display: flex;
     justify-content: center;
@@ -680,6 +865,7 @@
   }
 
   .enemy-card {
+    position: relative;
     flex: 1;
     max-width: 118px;
     background: var(--surface);
@@ -691,9 +877,74 @@
     align-items: center;
     gap: 2px;
   }
+  .enemy-ghost {
+    position: relative;
+    width: 0;
+    height: 78px;
+    pointer-events: none;
+  }
 
   .enemy-card.boss { border-color: #ef4444; box-shadow: 0 0 16px rgba(239, 68, 68, 0.28); }
   .enemy-card.targetable { border-color: #facc15; }
+  .enemy-card.hit-flash, .hero-row.hit-flash {
+    animation: dtHitFlash 240ms ease-out;
+  }
+
+  .popup-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 25;
+  }
+  .hero-pop-layer {
+    left: 16%;
+    right: 24%;
+  }
+  .dt-pop {
+    position: absolute;
+    left: 50%;
+    top: 16%;
+    transform: translateX(calc(-50% + var(--ox, 0px)));
+    font-size: 14px;
+    font-weight: 900;
+    white-space: nowrap;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.95);
+    animation: dtFloatUp 840ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    pointer-events: none;
+  }
+  .dp-dmg { color: #fb7185; font-size: 16px; }
+  .dp-shield { color: #7dd3fc; }
+  .dp-heal { color: #34d399; font-size: 15px; }
+  .dp-poison { color: #4ade80; }
+  .dp-mana { color: #38bdf8; }
+  .dp-weaken { color: #fbbf24; }
+
+  @keyframes dtFloatUp {
+    0% {
+      opacity: 0;
+      transform: translate(calc(-50% + var(--ox, 0px)), 8px) scale(0.8);
+    }
+    20% {
+      opacity: 1;
+      transform: translate(calc(-50% + var(--ox, 0px)), -5px) scale(1.12);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(calc(-50% + var(--ox, 0px)), -40px) scale(0.95);
+    }
+  }
+
+  @keyframes dtHitFlash {
+    0% {
+      transform: translateX(0);
+      box-shadow: inset 0 0 0 99px rgba(244, 63, 94, 0.3), 0 0 16px rgba(244, 63, 94, 0.6);
+      border-color: #fb7185;
+    }
+    28% { transform: translateX(-4px); }
+    62% { transform: translateX(3px); }
+    100% { transform: translateX(0); }
+  }
 
   .e-intent {
     font-size: 9px;
@@ -749,6 +1000,7 @@
   }
 
   .hero-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 6px;

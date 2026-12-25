@@ -107,7 +107,7 @@
         aria-label={`Cell ${idx + 1}`}
       >
         {#if val !== 0}
-          <div class={['r-disc', val === 1 ? 'd1' : 'd2']}></div>
+          <div class={['r-disc', val === 1 ? 'd1' : 'd2', game.lastMove === idx && 'last-move']}></div>
         {:else if isLegal}
           <div class="legal-dot"></div>
         {/if}
@@ -231,7 +231,8 @@
   }
 
   .r-cell.last {
-    box-shadow: inset 0 0 0 2px rgba(250, 204, 21, 0.75);
+    background: #059669;
+    box-shadow: inset 0 0 0 1.5px rgba(250, 204, 21, 0.55);
   }
 
   .r-disc {
@@ -242,9 +243,32 @@
     animation: flipPop 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  .r-disc.last-move {
+    box-shadow:
+      0 0 0 2.5px #facc15,
+      0 0 14px rgba(250, 204, 21, 0.9),
+      0 2px 6px rgba(0, 0, 0, 0.45);
+    animation: flipPop 180ms cubic-bezier(0.22, 1, 0.36, 1), lastRingPulse 1.8s ease-in-out 200ms infinite;
+  }
+
   @keyframes flipPop {
     0% { transform: scale(0.75); }
     100% { transform: scale(1); }
+  }
+
+  @keyframes lastRingPulse {
+    0%, 100% {
+      box-shadow:
+        0 0 0 2.5px #facc15,
+        0 0 10px rgba(250, 204, 21, 0.65),
+        0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    50% {
+      box-shadow:
+        0 0 0 3px #fde047,
+        0 0 18px rgba(250, 204, 21, 1),
+        0 2px 6px rgba(0, 0, 0, 0.45);
+    }
   }
 
   .legal-dot {

@@ -1,7 +1,9 @@
 <script lang="ts">
   import {
+    AIRSTRIKE_RADIUS,
     CITY_CAPTURE_RADIUS,
     createFrontlineScenario,
+    deployAirstrike,
     DIFFICULTY_CONFIG,
     getFactionStats,
     issueMoveOrder,
@@ -79,6 +81,9 @@
   let elapsedSec = $state(0);
   let blueLost = $state(0);
   let redLost = $state(0);
+  let airstrikeCharge = $state(0.25);
+  let strikeMode = $state(false);
+  let blueBalancePct = $state(50);
 
   let canvas: HTMLCanvasElement | undefined = $state();
 
@@ -146,6 +151,11 @@
     elapsedSec = Math.floor(sim.elapsed);
     blueLost = sim.stats.blueLost;
     redLost = sim.stats.redLost;
+    airstrikeCharge = sim.airstrikeCharge;
+    const bluePower = bs.cities * 4 + bs.supplyUsed;
+    const redPower = rs.cities * 4 + rs.supplyUsed;
+    const totalPower = bluePower + redPower;
+    blueBalancePct = totalPower > 0 ? Math.max(4, Math.min(96, Math.round((bluePower / totalPower) * 100))) : 50;
 
     // Prune dead units from selection
     let pruned = false;
@@ -173,6 +183,8 @@
         }
       } else if (ev.type === 'encircled') {
         sound.tap();
+      } else if (ev.type === 'airstrike') {
+        if (ev.label) showToast(`💥 ${ev.label}`);
       }
     }
 
@@ -202,6 +214,7 @@
     selectedCount = 0;
     gestureMode = 'none';
     livePath = [];
+    strikeMode = false;
     paused = false;
     showScenarios = false;
     gameStatus = 'playing';
@@ -281,10 +294,25 @@
   function onPointerDown(e: PointerEvent) {
     if (!canvas || paused || showScenarios || gameStatus !== 'playing') return;
     if (activePointerId !== null) return;
+
+    const w = clientToWorld(e.clientX, e.clientY);
+
+    if (strikeMode) {
+      if (deployAirstrike(sim, w.x, w.y)) {
+        strikeMode = false;
+        haptics.win();
+        sound.move();
+        syncHud();
+      } else {
+        strikeMode = false;
+        haptics.illegal();
+      }
+      return;
+    }
+
     activePointerId = e.pointerId;
     canvas.setPointerCapture(e.pointerId);
 
-    const w = clientToWorld(e.clientX, e.clientY);
     dragStartWorld = w;
     dragCurrentWorld = w;
     pointerMoved = false;
@@ -591,15 +619,22 @@
       }
     }
 
-    // 3. Ripples (captures / explosions / move pings)
+    // 3. Ripples (captures / explosions / move pings / artillery shockwaves)
     for (const rp of sim.ripples) {
       const t = 1 - rp.ttl / rp.maxTtl;
+      const rad = 8 + t * rp.maxRadius;
       ctx.save();
       ctx.strokeStyle = rp.color;
       ctx.globalAlpha = Math.max(0, (1 - t) * 0.85);
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = rp.filled ? 3.2 : 2.5;
       ctx.beginPath();
-      ctx.arc(rp.x, rp.y, 8 + t * rp.maxRadius, 0, Math.PI * 2);
+      ctx.arc(rp.x, rp.y, rad, 0, Math.PI * 2);
+      if (rp.filled) {
+        ctx.fillStyle = rp.color;
+        ctx.globalAlpha = Math.max(0, (1 - t) * 0.28);
+        ctx.fill();
+        ctx.globalAlpha = Math.max(0, (1 - t) * 0.9);
+      }
       ctx.stroke();
       ctx.restore();
     }
@@ -756,6 +791,24 @@
       ctx.restore();
     }
 
+    // 7.5 Crisp combat clash sparks
+    for (const sp of sim.sparks) {
+      const alpha = Math.max(0, sp.ttl / sp.maxTtl);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.size * (0.5 + 0.5 * alpha), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = sp.color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(sp.x - sp.vx * 0.04, sp.y - sp.vy * 0.04);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 8. Units
     const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.011);
     for (const u of sim.units) {
@@ -864,6 +917,17 @@
       ctx.restore();
     }
 
+    // 9.5 Airstrike targeting overlay
+    if (strikeMode) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(251, 146, 60, ${0.45 + pulse * 0.45})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.strokeRect(3, 3, WORLD_W - 6, WORLD_H - 6);
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -921,29 +985,39 @@
       onpointercancel={onPointerCancel}
     ></canvas>
 
-    <!-- Compact Translucent Top HUD -->
-    <div class="fd-top-hud">
-      <button class="fd-pill map-btn" onclick={() => (showScenarios = true)}>
-        🗺 {SCENARIOS[scenarioIndex].name}
-      </button>
-      <div class="fd-pill cities">
-        <span class="b-txt">■ {blueCities}</span>
-        <span class="sep">/</span>
-        <span class="r-txt">{redCities} ■</span>
+    <!-- Compact Translucent Top HUD + Live Force Balance Bar -->
+    <div class="fd-top-stack">
+      <div class="fd-top-hud">
+        <button class="fd-pill map-btn" onclick={() => (showScenarios = true)}>
+          🗺 {SCENARIOS[scenarioIndex].name}
+        </button>
+        <div class="fd-pill cities">
+          <span class="b-txt">■ {blueCities}</span>
+          <span class="sep">/</span>
+          <span class="r-txt">{redCities} ■</span>
+        </div>
+        <div class={['fd-pill', 'supply', (blueSupplyUsed > blueSupplyCap || blueUnsupplied > 0) && 'warn']}>
+          ⚡ {blueSupplyUsed}/{blueSupplyCap}
+          {#if blueUnsupplied > 0}
+            <span class="amber">⚠{blueUnsupplied}</span>
+          {/if}
+        </div>
+        <div class="fd-pill units">
+          ● {blueUnitsCount} <span class="sep">vs</span> <span class="r-txt">{redUnitsCount}</span>
+        </div>
+        <div class="fd-pill clock">{formatClock(elapsedSec)}</div>
       </div>
-      <div class={['fd-pill', 'supply', (blueSupplyUsed > blueSupplyCap || blueUnsupplied > 0) && 'warn']}>
-        ⚡ {blueSupplyUsed}/{blueSupplyCap}
-        {#if blueUnsupplied > 0}
-          <span class="amber">⚠{blueUnsupplied}</span>
-        {/if}
+
+      <div class="fd-balance-bar" aria-label="Force balance">
+        <div class="bal-blue" style:width={`${blueBalancePct}%`}></div>
+        <div class="bal-red" style:width={`${100 - blueBalancePct}%`}></div>
+        <div class="bal-mid"></div>
       </div>
-      <div class="fd-pill units">
-        ● {blueUnitsCount} <span class="sep">vs</span> <span class="r-txt">{redUnitsCount}</span>
-      </div>
-      <div class="fd-pill clock">{formatClock(elapsedSec)}</div>
     </div>
 
-    {#if toast}
+    {#if strikeMode}
+      <div class="fd-strike-banner">🎯 Tap map to call Artillery Barrage ({AIRSTRIKE_RADIUS}px AoE)</div>
+    {:else if toast}
       <div class="fd-toast">{toast}</div>
     {/if}
   </div>
@@ -974,6 +1048,26 @@
 
     <div class="dock-row util-row">
       <button
+        class={['util-btn', 'strike-btn', airstrikeCharge >= 1 && 'ready', strikeMode && 'targeting']}
+        disabled={airstrikeCharge < 1}
+        style:--chg={`${Math.round(airstrikeCharge * 100)}%`}
+        onclick={() => {
+          strikeMode = !strikeMode;
+          haptics.tap();
+          sound.tap();
+        }}
+      >
+        <span class="strike-lbl">
+          {#if strikeMode}
+            🎯 Target
+          {:else if airstrikeCharge >= 1}
+            💥 Strike
+          {:else}
+            💥 {Math.floor(airstrikeCharge * 100)}%
+          {/if}
+        </span>
+      </button>
+      <button
         class={['util-btn', showSupplyOverlay && 'active']}
         onclick={() => {
           showSupplyOverlay = !showSupplyOverlay;
@@ -989,7 +1083,7 @@
           haptics.tap();
         }}
       >
-        {gameSpeed === 1 ? '1× Speed' : '2× Fast'}
+        {gameSpeed === 1 ? '1×' : '2×'}
       </button>
       <button
         class="util-btn"
@@ -1003,7 +1097,7 @@
     </div>
 
     <div class="dock-hint">
-      Drag from dot to draw path • Drag empty map to box-select • Tap blue city to toggle ●/◆
+      Drag dot: path • Drag map: select • Tap city: ●/◆
     </div>
   </div>
 
@@ -1019,6 +1113,7 @@
           <li><strong>Drag from ● / ◆</strong> to draw custom flanking waypoints.</li>
           <li><strong>Encirclement (⚠):</strong> Cut enemy paths to their cities to inflict -45% dmg, -30% speed & attrition.</li>
           <li><strong>Cities (+5 Supply):</strong> Hold 2.2s to capture. Tap friendly cities to toggle Light ● / Heavy ◆.</li>
+          <li><strong>Artillery Barrage (💥 Strike):</strong> Charges over 18s while holding cities. Tap 💥 then tap the map to blast enemy choke points!</li>
           <li><strong>Forests:</strong> +35% defense; nimble for ● Light, slows ◆ Heavy.</li>
         </ul>
 
@@ -1159,17 +1254,54 @@
     cursor: crosshair;
   }
 
-  .fd-top-hud {
+  .fd-top-stack {
     position: absolute;
-    top: 7px;
+    top: 6px;
     left: 6px;
     right: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    pointer-events: none;
+  }
+
+  .fd-top-hud {
     display: flex;
     justify-content: center;
     align-items: center;
     gap: 4px;
     flex-wrap: wrap;
     pointer-events: none;
+  }
+
+  .fd-balance-bar {
+    position: relative;
+    width: min(260px, 72%);
+    height: 5px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  }
+  .bal-blue {
+    background: linear-gradient(90deg, #2563eb, #38bdf8);
+    transition: width 0.25s ease;
+  }
+  .bal-red {
+    background: linear-gradient(90deg, #f87171, #dc2626);
+    transition: width 0.25s ease;
+  }
+  .bal-mid {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 1.5px;
+    transform: translateX(-50%);
+    background: rgba(248, 250, 252, 0.65);
   }
 
   .fd-pill {
@@ -1207,9 +1339,10 @@
   .amber { color: #fbbf24; }
   .sep { opacity: 0.5; font-weight: 600; }
 
-  .fd-toast {
+  .fd-toast,
+  .fd-strike-banner {
     position: absolute;
-    top: 40px;
+    top: 52px;
     left: 50%;
     transform: translateX(-50%);
     background: rgba(15, 23, 42, 0.94);
@@ -1222,6 +1355,10 @@
     white-space: nowrap;
     pointer-events: none;
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  .fd-strike-banner {
+    border-color: #f97316;
+    color: #fed7aa;
   }
 
   .fd-dock {
@@ -1240,7 +1377,39 @@
   }
 
   .util-row {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .strike-btn {
+    position: relative;
+    overflow: hidden;
+  }
+  .strike-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: var(--chg, 0%);
+    background: rgba(249, 115, 22, 0.24);
+    transition: width 0.2s linear;
+    pointer-events: none;
+  }
+  .strike-lbl {
+    position: relative;
+    z-index: 1;
+  }
+  .strike-btn:disabled {
+    opacity: 0.72;
+    cursor: default;
+  }
+  .strike-btn.ready {
+    border-color: #f97316;
+    color: #ffedd5;
+    box-shadow: 0 0 10px rgba(249, 115, 22, 0.35);
+  }
+  .strike-btn.targeting {
+    border-color: #fde047;
+    background: rgba(249, 115, 22, 0.35);
+    color: #ffffff;
   }
 
   .cmd-btn,
@@ -1289,6 +1458,9 @@
     font-size: 10px;
     color: #94a3b8;
     line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   @media (orientation: landscape) and (min-width: 640px) {
@@ -1307,11 +1479,13 @@
       grid-template-columns: repeat(2, 1fr);
     }
     .util-row {
-      grid-template-columns: 1fr;
+      grid-template-columns: repeat(2, 1fr);
     }
     .dock-hint {
       text-align: left;
       font-size: 10.5px;
+      white-space: normal;
+      overflow: visible;
     }
   }
 

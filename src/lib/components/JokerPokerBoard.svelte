@@ -94,6 +94,14 @@
     );
   }
 
+  function setSortMode(mode: 'rank' | 'suit') {
+    if (sortMode === mode) return;
+    sortMode = mode;
+    hand = sortHand(hand);
+    haptics.tap();
+    sound.tap();
+  }
+
   function drawToFull() {
     const needed = 8 - hand.length;
     if (needed <= 0) return;
@@ -357,11 +365,15 @@
 <div class="jp-wrap">
   {#if phase === 'deck-select'}
     <div class="deck-select">
-      <div class="ds-head">
-        <div class="ds-eyebrow">POKER ROGUELIKE · 36 JOKERS</div>
-        <h2>Choose Your Deck</h2>
-        <p>Beat 8 Antes by combining Jokers, Planet upgrades, Vouchers & Tarot deck mutations.</p>
+      <div class="jp-hero-banner">
+        <img src="./art/banner-joker-poker.jpg" alt="Joker Poker" class="jp-hero-img" />
+        <div class="jp-hero-scrim"></div>
+        <div class="ds-head">
+          <div class="ds-eyebrow">POKER ROGUELIKE · 36 JOKERS</div>
+          <h2>Choose Your Deck</h2>
+        </div>
       </div>
+      <p class="ds-sub">Beat 8 Antes by combining Jokers, Planet upgrades, Vouchers & Tarot deck mutations.</p>
       <div class="ds-grid">
         {#each STARTING_DECKS as d (d.id)}
           <button class="ds-card" style:--dc={d.color} onclick={() => startRunWithDeck(d.id)}>
@@ -390,7 +402,11 @@
           <span class="tgt">{targetScore.toLocaleString()}</span>
         </div>
         <div class="prog-track">
-          <div class="prog-fill" style:width={`${Math.min(100, (roundScore / targetScore) * 100)}%`}></div>
+          <div
+            class="prog-fill"
+            style:width={roundScore <= 0 ? '0%' : `${Math.min(100, (roundScore / targetScore) * 100)}%`}
+            style:opacity={roundScore <= 0 ? 0 : 1}
+          ></div>
         </div>
       </div>
 
@@ -506,6 +522,25 @@
         {/if}
       </div>
 
+      <!-- Quick Hand Sort Bar -->
+      <div class="hand-toolbar">
+        <span class="hand-sel-tag">Selected <strong>{selectedIds.size}/5</strong></span>
+        <div class="sort-seg" role="group" aria-label="Sort hand">
+          <button
+            class={['sort-btn', sortMode === 'rank' && 'active']}
+            onclick={() => setSortMode('rank')}
+          >
+            Sort Rank
+          </button>
+          <button
+            class={['sort-btn', sortMode === 'suit' && 'active']}
+            onclick={() => setSortMode('suit')}
+          >
+            Sort Suit
+          </button>
+        </div>
+      </div>
+
       <!-- Hand of 8 Cards -->
       <div class="poker-hand">
         {#each hand as card (card.id)}
@@ -536,9 +571,6 @@
 
       <!-- Bottom Action Bar -->
       <div class="jp-actions">
-        <button class="pill-btn" onclick={() => { sortMode = sortMode === 'rank' ? 'suit' : 'rank'; hand = sortHand(hand); }}>
-          ⇅ {sortMode === 'rank' ? 'Rank' : 'Suit'}
-        </button>
         <button class="pill-btn danger" disabled={phase !== 'playing' || discardsLeft <= 0 || selectedIds.size === 0} onclick={handleDiscard}>
           Discard ({selectedIds.size})
         </button>
@@ -588,13 +620,46 @@
   }
 
   .deck-select {
-    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 16px; padding: 12px; overflow-y: auto;
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+    gap: 12px; padding: 6px 8px 12px; overflow-y: auto;
   }
-  .ds-head { text-align: center; max-width: 340px; }
+  .jp-hero-banner {
+    position: relative;
+    width: min(100%, 380px);
+    height: 146px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+    flex-shrink: 0;
+  }
+  .jp-hero-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    filter: saturate(1.12) contrast(1.04);
+  }
+  .jp-hero-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to bottom,
+      rgba(6, 12, 18, 0.15) 0%,
+      rgba(6, 12, 18, 0.48) 52%,
+      rgba(4, 10, 14, 0.94) 100%
+    );
+  }
+  .ds-head {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 10px;
+    text-align: center;
+  }
   .ds-eyebrow { font-size: 11px; font-weight: 900; letter-spacing: 0.1em; color: #facc15; }
-  .ds-head h2 { margin: 4px 0; font-size: 24px; }
-  .ds-head p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+  .ds-head h2 { margin: 2px 0 0; font-size: 23px; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8); }
+  .ds-sub { margin: 0; font-size: 12px; color: var(--text-muted); text-align: center; max-width: 340px; }
   .ds-grid { width: min(100%, 380px); display: flex; flex-direction: column; gap: 10px; }
   .ds-card {
     display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px;
@@ -620,7 +685,7 @@
   .score-progress { font-size: 18px; font-weight: 900; display: flex; align-items: baseline; gap: 4px; }
   .slash, .tgt { font-size: 13px; color: var(--text-muted); }
   .prog-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
-  .prog-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #a855f7, #f43f5e); transition: width 220ms ease; }
+  .prog-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #a855f7, #f43f5e); transition: width 220ms ease, opacity 180ms ease; }
 
   .meta-pills { display: flex; flex-direction: column; gap: 4px; justify-content: center; }
   .m-pill {
@@ -667,7 +732,44 @@
     background: #facc15; color: #0f172a; font-size: 13px; font-weight: 900; box-shadow: 0 4px 12px rgba(250, 204, 21, 0.5);
   }
 
-  .poker-hand { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; padding: 14px 0 4px; align-items: end; }
+  .hand-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 2px;
+  }
+  .hand-sel-tag {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+  .hand-sel-tag strong { color: #facc15; }
+  .sort-seg {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgba(6, 10, 18, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    gap: 2px;
+  }
+  .sort-btn {
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 800;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .sort-btn.active {
+    background: #facc15;
+    color: #0f172a;
+    box-shadow: 0 2px 8px rgba(250, 204, 21, 0.35);
+  }
+
+  .poker-hand { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; padding: 10px 0 4px; align-items: end; }
   .p-card {
     aspect-ratio: 5 / 7.5; border-radius: 7px; background: linear-gradient(160deg, #ffffff, #e2e8f0);
     border: 1.5px solid #94a3b8; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);

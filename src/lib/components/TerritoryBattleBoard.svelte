@@ -8,10 +8,13 @@
     getMissileCost,
     launchAttack,
     launchMissile,
+    launchNavalInvasion,
     MAX_TB_ACTS,
     stepTerritoryBattle,
+    TB_MAP_STYLES,
     type TbBattleState,
     type TbBuildingKind,
+    type TbMapStyle,
     type TbRelicDef,
     type TbRunMods
   } from '../roguelike/territoryBattle';
@@ -38,6 +41,10 @@
   let missileCd = $state(0);
   let status = $state<TbBattleState['status']>('playing');
 
+  let mapStyle = $state<TbMapStyle>('continent');
+  let topEmpires = $state<
+    { id: number; name: string; color: string; borderColor: string; pct: number; isPlayer: boolean }[]
+  >([]);
   let sendFraction = $state(0.5);
   let toolMode = $state<'attack' | TbBuildingKind | 'missile'>('attack');
   let gameSpeed = $state<1 | 2>(1);
@@ -45,6 +52,7 @@
   let toast = $state('');
   let restartTick = $state(0);
 
+  let activeStyleMeta = $derived(TB_MAP_STYLES.find((s) => s.id === mapStyle) ?? TB_MAP_STYLES[0]);
   let cityCost = $derived(getBuildingCost('city', mods, true));
   let factoryCost = $derived(getBuildingCost('factory', mods, true));
   let bunkerCost = $derived(getBuildingCost('bunker', mods, true));
@@ -78,6 +86,19 @@
     playerGold = Math.floor(p?.gold ?? 0);
     controlPct = Math.round(((p?.tileCount ?? 0) / Math.max(1, liveBattle.landTotal)) * 100);
     missileCd = Math.ceil(liveBattle.missileCd);
+    topEmpires = liveBattle.nations
+      .filter((n) => n.alive)
+      .slice()
+      .sort((a, b) => b.tileCount - a.tileCount)
+      .slice(0, 3)
+      .map((n) => ({
+        id: n.id,
+        name: n.isPlayer ? 'You' : n.name,
+        color: n.color,
+        borderColor: n.borderColor,
+        pct: Math.round((n.tileCount / Math.max(1, liveBattle.landTotal)) * 100),
+        isPlayer: n.isPlayer
+      }));
     if (status !== liveBattle.status) {
       status = liveBattle.status;
       if (status === 'won-act') {
@@ -96,11 +117,12 @@
     }
   }
 
-  function startNewRun() {
+  function startNewRun(nextStyle: TbMapStyle = mapStyle) {
+    mapStyle = nextStyle;
     mods = createInitialTbMods();
     ownedRelics = [];
     relicChoices = [];
-    liveBattle = createTerritoryBattle(1, mods);
+    liveBattle = createTerritoryBattle(1, mods, mapStyle);
     mapDirty = true;
     toolMode = 'attack';
     paused = false;
@@ -122,7 +144,7 @@
       ownedRelics = [...ownedRelics, { id: r.id, name: r.name, icon: r.icon, color: r.color, count: 1 }];
     }
     const nextAct = liveBattle.act + 1;
-    liveBattle = createTerritoryBattle(nextAct, mods);
+    liveBattle = createTerritoryBattle(nextAct, mods, mapStyle);
     mapDirty = true;
     relicChoices = [];
     toolMode = 'attack';
@@ -180,16 +202,21 @@
     // Default Attack mode: tap neutral (0) or rival nation (>1)
     if (owner === -1) return;
     if (owner === 1) {
-      showToast('Tap neutral land or an adjacent enemy to invade!');
+      showToast('Tap neutral land or an enemy shore to invade!');
       return;
     }
     if (launchAttack(liveBattle, 1, owner, sendFraction)) {
       haptics.drop();
       sound.move();
       syncHud();
+    } else if (launchNavalInvasion(liveBattle, 1, gx, gy, sendFraction)) {
+      haptics.drop();
+      sound.move();
+      showToast('⛵ Naval Invasion Launched!');
+      syncHud();
     } else {
       haptics.illegal();
-      showToast('Must share a border (or use 🚀 Missile)!');
+      showToast('Need coast & ≥40 troops for ⛵ Sea Invasion');
     }
   }
 
@@ -224,7 +251,7 @@
       canvas.height = Math.floor(height * dpr);
 
       const aspect = liveBattle.width / liveBattle.height;
-      const padTop = 44;
+      const padTop = 62;
       const availW = width - 12;
       const availH = Math.max(100, height - padTop - 12);
       if (availW / availH > aspect) {
@@ -353,6 +380,49 @@
         ctx!.fillText(bl.kind === 'city' ? '🏙' : bl.kind === 'factory' ? '🏭' : '🛡', bx, by + 0.5);
       }
 
+      // Naval Invasion Transport Boats
+      for (const bt of liveBattle.boats) {
+        const x1 = mapRect.x + (bt.fromX + 0.5) * cellW;
+        const y1 = mapRect.y + (bt.fromY + 0.5) * cellH;
+        const x2 = mapRect.x + (bt.toX + 0.5) * cellW;
+        const y2 = mapRect.y + (bt.toY + 0.5) * cellH;
+        const bx = x1 + (x2 - x1) * bt.progress;
+        const by = y1 + (y2 - y1) * bt.progress;
+        const atkNat = liveBattle.nations[bt.attackerId - 1];
+        const glowColor = atkNat?.borderColor ?? '#38bdf8';
+
+        // Sea lane dashed wake
+        ctx!.strokeStyle = bt.attackerId === 1 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(248, 250, 252, 0.38)';
+        ctx!.lineWidth = 1.6;
+        ctx!.setLineDash([4, 4]);
+        ctx!.beginPath();
+        ctx!.moveTo(x1, y1);
+        ctx!.lineTo(x2, y2);
+        ctx!.stroke();
+        ctx!.setLineDash([]);
+
+        // Glowing transport halo + boat icon
+        ctx!.save();
+        ctx!.fillStyle = 'rgba(6, 18, 36, 0.85)';
+        ctx!.strokeStyle = glowColor;
+        ctx!.lineWidth = 1.8;
+        ctx!.shadowColor = glowColor;
+        ctx!.shadowBlur = 8;
+        ctx!.beginPath();
+        ctx!.arc(bx, by, 9, 0, Math.PI * 2);
+        ctx!.fill();
+        ctx!.stroke();
+        ctx!.shadowBlur = 0;
+        ctx!.font = '11px sans-serif';
+        ctx!.fillText('⛵', bx, by + 0.5);
+
+        // Compact troop count tag below boat
+        ctx!.font = '800 8.5px -apple-system, sans-serif';
+        ctx!.fillStyle = '#e0f2fe';
+        ctx!.fillText(formatNum(bt.troops), bx, by + 14);
+        ctx!.restore();
+      }
+
       // Flying Missiles
       for (const m of liveBattle.missiles) {
         const x1 = mapRect.x + (m.fromX + 0.5) * cellW;
@@ -418,6 +488,7 @@
       rafId = requestAnimationFrame(tick);
     }
 
+    syncHud();
     rafId = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(rafId);
@@ -431,25 +502,50 @@
   <div class="tb-map-pane">
     <canvas class="tb-canvas" bind:this={canvas} onpointerdown={handleCanvasTap}></canvas>
 
-    <div class="tb-top-hud">
-      <div class="tb-pill">Act <strong>{act}/{MAX_TB_ACTS}</strong></div>
-      <div class="tb-pill troops">⚔ <strong>{formatNum(playerTroops)}</strong>/{formatNum(playerMaxTroops)}</div>
-      <div class="tb-pill gold">💰 ${playerGold}</div>
-      <div class="tb-pill">🗺 {controlPct}%</div>
-      <button
-        class="tb-pill act-pill"
-        onclick={() => (gameSpeed = gameSpeed === 1 ? 2 : 1)}
-        title="Toggle game speed"
-      >
-        {gameSpeed}×
-      </button>
-      <button
-        class="tb-pill act-pill"
-        onclick={() => (paused = !paused)}
-        aria-label="Pause"
-      >
-        ⏸
-      </button>
+    <div class="tb-top-stack">
+      <div class="tb-top-hud">
+        <div class="tb-pill">Act <strong>{act}/{MAX_TB_ACTS}</strong></div>
+        <button
+          class="tb-pill act-pill"
+          onclick={() => (paused = true)}
+          title="Switch map archetype"
+        >
+          {activeStyleMeta.icon} {activeStyleMeta.label}
+        </button>
+        <div class="tb-pill troops">⚔ <strong>{formatNum(playerTroops)}</strong>/{formatNum(playerMaxTroops)}</div>
+        <div class="tb-pill gold">💰 ${playerGold}</div>
+        <div class="tb-pill">🗺 {controlPct}%</div>
+        <button
+          class="tb-pill act-pill"
+          onclick={() => (gameSpeed = gameSpeed === 1 ? 2 : 1)}
+          title="Toggle game speed"
+        >
+          {gameSpeed}×
+        </button>
+        <button
+          class="tb-pill act-pill"
+          onclick={() => (paused = !paused)}
+          aria-label="Pause"
+        >
+          ⏸
+        </button>
+      </div>
+
+      {#if topEmpires.length > 0}
+        <div class="tb-leaders" aria-label="Top empires">
+          {#each topEmpires as emp, idx (emp.id)}
+            <span
+              class={['leader-pill', emp.isPlayer && 'is-you']}
+              style:border-color={emp.borderColor}
+            >
+              <span class="leader-dot" style:background={emp.color}></span>
+              <span class="leader-rank">#{idx + 1}</span>
+              <span class="leader-name">{emp.name}</span>
+              <strong>{emp.pct}%</strong>
+            </span>
+          {/each}
+        </div>
+      {/if}
     </div>
 
     {#if ownedRelics.length > 0}
@@ -487,7 +583,7 @@
         onclick={() => (toolMode = 'attack')}
       >
         <span>⚔ Invade</span>
-        <small>Tap border</small>
+        <small>Land / ⛵ Sea</small>
       </button>
       <button
         class={['tool-btn', toolMode === 'city' && 'active']}
@@ -530,14 +626,30 @@
       <div class="over-card" onclick={(e) => e.stopPropagation()} role="dialog" tabindex="-1" aria-label="Paused">
         <div class="eyebrow">TERRITORY BATTLE · PAUSED</div>
         <h3>Real-Time Conquest</h3>
+
+        <div class="map-picker">
+          <div class="mp-label">MAP ARCHETYPE (STARTS NEW RUN)</div>
+          <div class="mp-grid">
+            {#each TB_MAP_STYLES as st (st.id)}
+              <button
+                class={['mp-btn', mapStyle === st.id && 'active']}
+                onclick={() => startNewRun(st.id)}
+              >
+                <strong>{st.icon} {st.label}</strong>
+                <span>{st.desc}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+
         <ul class="guide-list">
-          <li><strong>Invade in Real Time:</strong> Pick a Send % and tap neutral or adjacent enemy land to launch a live front-line wave!</li>
+          <li><strong>Invade Land & Sea:</strong> Tap adjacent land for a front-line wave, or tap across water to launch a <strong>⛵ Naval Invasion</strong>!</li>
           <li><strong>Compound Growth:</strong> Keep troops near 30–70% of your cap for maximum interest growth.</li>
-          <li><strong>Build & Nuke:</strong> Cities raise troop cap, Factories print Gold, Bunkers fortify borders, and Missiles vaporize enemy armies!</li>
+          <li><strong>Build & Nuke:</strong> Cities raise cap, Factories print Gold, Bunkers fortify borders, and Missiles vaporize armies.</li>
           <li><strong>Win the Act:</strong> Reach <strong>72%</strong> landmass control to draft a stackable Relic (8 Acts total).</li>
         </ul>
         <div style="display:flex;gap:8px;">
-          <button class="pill-btn" style="flex:1" onclick={startNewRun}>↻ Restart</button>
+          <button class="pill-btn" style="flex:1" onclick={() => startNewRun(mapStyle)}>↻ Restart</button>
           <button class="pill-btn primary" style="flex:1.4" onclick={() => (paused = false)}>▶ Resume</button>
         </div>
       </div>
@@ -575,7 +687,21 @@
       <div class="over-card">
         <h2>{status === 'won-run' ? '👑 World Dominated!' : 'Empire Collapsed'}</h2>
         <p>Reached Act {act}/{MAX_TB_ACTS} · {controlPct}% Control · {ownedRelics.length} Relics</p>
-        <button class="pill-btn primary" onclick={startNewRun}>New Campaign</button>
+        <div class="map-picker">
+          <div class="mp-label">CHOOSE MAP ARCHETYPE</div>
+          <div class="mp-grid">
+            {#each TB_MAP_STYLES as st (st.id)}
+              <button
+                class={['mp-btn', mapStyle === st.id && 'active']}
+                onclick={() => { mapStyle = st.id; haptics.tap(); }}
+              >
+                <strong>{st.icon} {st.label}</strong>
+                <span>{st.desc}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+        <button class="pill-btn primary" onclick={() => startNewRun(mapStyle)}>New Campaign</button>
       </div>
     </div>
   {/if}
@@ -605,16 +731,67 @@
     touch-action: none;
   }
 
-  .tb-top-hud {
+  .tb-top-stack {
     position: absolute;
-    top: 7px;
+    top: 6px;
     left: 6px;
     right: 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    pointer-events: none;
+  }
+
+  .tb-top-hud {
     display: flex;
     justify-content: center;
     gap: 4px;
     flex-wrap: wrap;
     pointer-events: none;
+  }
+
+  .tb-leaders {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    pointer-events: none;
+  }
+
+  .leader-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(6, 12, 24, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    font-size: 10px;
+    font-weight: 700;
+    color: #e2e8f0;
+    backdrop-filter: blur(4px);
+  }
+  .leader-pill.is-you {
+    background: rgba(15, 32, 64, 0.92);
+    color: #ffffff;
+  }
+  .leader-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .leader-rank {
+    opacity: 0.65;
+    font-weight: 800;
+  }
+  .leader-name {
+    max-width: 68px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tb-pill {
@@ -653,7 +830,7 @@
 
   .tb-toast {
     position: absolute;
-    top: 42px;
+    top: 66px;
     left: 50%;
     transform: translateX(-50%);
     background: rgba(15, 23, 42, 0.94);
@@ -772,5 +949,42 @@
   .stk {
     font-size: 10px; padding: 1px 6px; border-radius: 999px;
     background: rgba(34, 197, 94, 0.22); color: #86efac;
+  }
+
+  .map-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+  }
+  .mp-label {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+    text-align: center;
+  }
+  .mp-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .mp-btn {
+    padding: 7px 8px;
+    border-radius: 11px;
+    background: var(--surface-2);
+    border: 1.5px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    color: #f8fafc;
+    cursor: pointer;
+  }
+  .mp-btn strong { font-size: 11.5px; }
+  .mp-btn span { font-size: 9.5px; color: var(--text-muted); line-height: 1.25; }
+  .mp-btn.active {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.18);
   }
 </style>

@@ -24,15 +24,42 @@
   }: Props = $props();
 
   let filter = $state<'all' | GameFamily>('all');
+  let searchQuery = $state('');
+
+  let normalizedQuery = $derived(searchQuery.trim().toLowerCase());
+  let isSearching = $derived(normalizedQuery.length > 0);
+
+  function matchesSearch(g: (typeof GAMES)[number], q: string): boolean {
+    if (!q) return true;
+    return (
+      g.name.toLowerCase().includes(q) ||
+      g.tagline.toLowerCase().includes(q) ||
+      g.family.toLowerCase().includes(q)
+    );
+  }
 
   let favSet = $derived(new Set(favorites));
-  let favGames = $derived(GAMES.filter((g) => favSet.has(g.id)));
-  let roguelikes = $derived(GAMES.filter((g) => g.family === 'roguelike'));
-  let arcade = $derived(GAMES.filter((g) => g.family === 'arcade'));
-  let boards = $derived(GAMES.filter((g) => g.family === 'board'));
-  let solitaires = $derived(GAMES.filter((g) => g.family === 'solitaire'));
-  let puzzles = $derived(GAMES.filter((g) => g.family === 'puzzle'));
+  let allRoguelikes = $derived(GAMES.filter((g) => g.family === 'roguelike'));
+  let allArcade = $derived(GAMES.filter((g) => g.family === 'arcade'));
+  let allBoards = $derived(GAMES.filter((g) => g.family === 'board'));
+  let allSolitaires = $derived(GAMES.filter((g) => g.family === 'solitaire'));
+  let allPuzzles = $derived(GAMES.filter((g) => g.family === 'puzzle'));
+
+  let favGames = $derived(GAMES.filter((g) => favSet.has(g.id) && matchesSearch(g, normalizedQuery)));
+  let roguelikes = $derived(allRoguelikes.filter((g) => matchesSearch(g, normalizedQuery)));
+  let arcade = $derived(allArcade.filter((g) => matchesSearch(g, normalizedQuery)));
+  let boards = $derived(allBoards.filter((g) => matchesSearch(g, normalizedQuery)));
+  let solitaires = $derived(allSolitaires.filter((g) => matchesSearch(g, normalizedQuery)));
+  let puzzles = $derived(allPuzzles.filter((g) => matchesSearch(g, normalizedQuery)));
   let today = $derived(getLocalDateString());
+
+  let visibleCount = $derived(
+    ((filter === 'all' || filter === 'roguelike') ? roguelikes.length : 0) +
+      ((filter === 'all' || filter === 'arcade') ? arcade.length : 0) +
+      ((filter === 'all' || filter === 'board') ? boards.length : 0) +
+      ((filter === 'all' || filter === 'solitaire') ? solitaires.length : 0) +
+      ((filter === 'all' || filter === 'puzzle') ? puzzles.length : 0)
+  );
 
   let mostRecentActive = $derived.by(() => {
     const active = Object.values(saves).filter(
@@ -80,24 +107,69 @@
       All ({GAMES.length})
     </button>
     <button class={['f-pill', 'roguelike', filter === 'roguelike' && 'active']} onclick={() => (filter = 'roguelike')}>
-      Roguelikes ({roguelikes.length})
+      Roguelikes ({allRoguelikes.length})
     </button>
     <button class={['f-pill', 'arcade', filter === 'arcade' && 'active']} onclick={() => (filter = 'arcade')}>
-      Arcade ({arcade.length})
+      Arcade ({allArcade.length})
     </button>
     <button class={['f-pill', 'board', filter === 'board' && 'active']} onclick={() => (filter = 'board')}>
-      Board ({boards.length})
+      Board ({allBoards.length})
     </button>
     <button class={['f-pill', 'solitaire', filter === 'solitaire' && 'active']} onclick={() => (filter = 'solitaire')}>
-      Solitaire ({solitaires.length})
+      Solitaire ({allSolitaires.length})
     </button>
     <button class={['f-pill', 'puzzle', filter === 'puzzle' && 'active']} onclick={() => (filter = 'puzzle')}>
-      Puzzles ({puzzles.length})
+      Puzzles ({allPuzzles.length})
     </button>
   </div>
 
+  <div class="search-wrap">
+    <div class="search-box">
+      <span class="search-icon" aria-hidden="true">🔍</span>
+      <input
+        class="search-input"
+        type="search"
+        bind:value={searchQuery}
+        placeholder={`Search ${GAMES.length} games...`}
+        aria-label="Search games"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      {#if isSearching}
+        <button
+          class="search-clear"
+          onclick={() => (searchQuery = '')}
+          aria-label="Clear search"
+          title="Clear search"
+        >✕</button>
+      {/if}
+    </div>
+  </div>
+
   <main class="home-scroll">
-    {#if mostRecentActive && filter === 'all'}
+    {#if visibleCount === 0}
+      <div class="empty-state">
+        <div class="empty-icon">🎮</div>
+        <div class="empty-title">No games match "{searchQuery.trim()}"</div>
+        <p class="empty-sub">
+          {#if filter !== 'all'}
+            Try searching across all categories or clearing your search.
+          {:else}
+            Try a different title, genre, or keyword.
+          {/if}
+        </p>
+        <div class="empty-actions">
+          {#if filter !== 'all'}
+            <button class="pill-btn" onclick={() => (filter = 'all')}>Show All Categories</button>
+          {/if}
+          {#if isSearching}
+            <button class="pill-btn primary" onclick={() => (searchQuery = '')}>Clear Search</button>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
+    {#if mostRecentActive && filter === 'all' && !isSearching}
       {@const meta = GAME_BY_ID[mostRecentActive.gameId]}
       <button class="continue-hero" onclick={() => onSelectGame(mostRecentActive.gameId)}>
         <div class="hero-left">
@@ -114,7 +186,7 @@
       </button>
     {/if}
 
-    {#if favGames.length > 0 && filter === 'all'}
+    {#if favGames.length > 0 && filter === 'all' && !isSearching}
       <section class="group">
         <h2 class="h-fav">★ Pinned Favorites</h2>
         <div class="game-grid">
@@ -141,7 +213,7 @@
       </section>
     {/if}
 
-    {#if filter === 'all' || filter === 'roguelike'}
+    {#if (filter === 'all' || filter === 'roguelike') && roguelikes.length > 0}
       <section class="group">
         <h2 class="h-roguelike">♛ Deep Roguelikes</h2>
         <div class="rogue-grid">
@@ -174,7 +246,7 @@
       </section>
     {/if}
 
-    {#if filter === 'all' || filter === 'arcade'}
+    {#if (filter === 'all' || filter === 'arcade') && arcade.length > 0}
       <section class="group">
         <h2 class="h-arcade">⚡ Offline Arcade</h2>
         <div class="game-grid">
@@ -201,7 +273,7 @@
       </section>
     {/if}
 
-    {#if filter === 'all' || filter === 'board'}
+    {#if (filter === 'all' || filter === 'board') && boards.length > 0}
       <section class="group">
         <h2 class="h-board">♟ Board Games (AI & 2P)</h2>
         <div class="game-grid">
@@ -228,7 +300,7 @@
       </section>
     {/if}
 
-    {#if filter === 'all' || filter === 'solitaire'}
+    {#if (filter === 'all' || filter === 'solitaire') && solitaires.length > 0}
       <section class="group">
         <h2 class="h-solitaire">♠ Solitaire</h2>
         <div class="game-grid">
@@ -268,7 +340,7 @@
       </section>
     {/if}
 
-    {#if filter === 'all' || filter === 'puzzle'}
+    {#if (filter === 'all' || filter === 'puzzle') && puzzles.length > 0}
       <section class="group">
         <h2 class="h-puzzle">▦ Grid & Brain Puzzles</h2>
         <div class="game-grid">
@@ -354,11 +426,12 @@
     border-radius: 11px;
     background: var(--surface-2);
     border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 var(--glass-highlight);
     font-size: 17px;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform 90ms ease;
+    transition: transform 95ms ease, border-color 120ms ease;
   }
 
   .hdr-btn:active {
@@ -368,39 +441,154 @@
   .filter-bar {
     display: flex;
     gap: 6px;
-    padding: 4px 14px 10px;
+    padding: 4px calc(14px + var(--safe-right)) 10px calc(14px + var(--safe-left));
     overflow-x: auto;
     flex-shrink: 0;
-    border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .filter-bar::-webkit-scrollbar {
+    display: none;
   }
 
   .f-pill {
-    padding: 6px 11px;
+    padding: 6px 12px;
     border-radius: 999px;
     background: var(--surface);
     border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 var(--glass-highlight);
     font-size: 12px;
     font-weight: 700;
     color: var(--text-muted);
     white-space: nowrap;
+    transition: transform 100ms ease, background 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  .f-pill:active {
+    transform: scale(0.95);
   }
 
   .f-pill.active {
     background: var(--accent);
     border-color: var(--accent);
     color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 10px var(--accent-soft);
   }
 
-  .f-pill.roguelike.active { background: var(--roguelike-accent); border-color: var(--roguelike-accent); }
-  .f-pill.arcade.active { background: var(--arcade-accent); border-color: var(--arcade-accent); }
-  .f-pill.board.active { background: var(--board-accent); border-color: var(--board-accent); color: #0f172a; }
-  .f-pill.solitaire.active { background: var(--solitaire-accent); border-color: var(--solitaire-accent); }
-  .f-pill.puzzle.active { background: var(--puzzle-accent); border-color: var(--puzzle-accent); color: #041018; }
+  .f-pill.roguelike.active { background: var(--roguelike-accent); border-color: var(--roguelike-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 12px rgba(168, 85, 247, 0.35); }
+  .f-pill.arcade.active { background: var(--arcade-accent); border-color: var(--arcade-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 12px rgba(236, 72, 153, 0.35); }
+  .f-pill.board.active { background: var(--board-accent); border-color: var(--board-accent); color: #0f172a; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 12px rgba(245, 158, 11, 0.35); }
+  .f-pill.solitaire.active { background: var(--solitaire-accent); border-color: var(--solitaire-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 12px rgba(16, 185, 129, 0.35); }
+  .f-pill.puzzle.active { background: var(--puzzle-accent); border-color: var(--puzzle-accent); color: #041018; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 3px 12px rgba(56, 189, 248, 0.35); }
+
+  .search-wrap {
+    padding: 0 calc(14px + var(--safe-right)) 10px calc(14px + var(--safe-left));
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .search-icon {
+    position: absolute;
+    left: 11px;
+    font-size: 13px;
+    opacity: 0.72;
+    pointer-events: none;
+  }
+
+  .search-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 34px 0 33px;
+    border-radius: 11px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+    font-size: 13.5px;
+    color: var(--text);
+  }
+
+  .search-input::placeholder {
+    color: var(--text-muted);
+    opacity: 0.85;
+  }
+
+  .search-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 90ms ease, color 120ms ease;
+  }
+
+  .search-clear:active {
+    transform: scale(0.9);
+  }
+
+  .empty-state {
+    margin: 20px auto;
+    padding: 28px 20px;
+    max-width: 360px;
+    width: 100%;
+    text-align: center;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .empty-icon {
+    font-size: 32px;
+    opacity: 0.8;
+  }
+
+  .empty-title {
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  .empty-sub {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+
+  .empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
 
   .home-scroll {
     flex: 1;
     overflow-y: auto;
-    padding: 14px 14px calc(24px + var(--safe-bottom));
+    padding: 14px calc(14px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(14px + var(--safe-left));
     display: flex;
     flex-direction: column;
     gap: 20px;
@@ -413,9 +601,20 @@
     justify-content: space-between;
     padding: 14px 16px;
     border-radius: 18px;
-    background: linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(16, 185, 129, 0.1));
-    border: 1px solid rgba(59, 130, 246, 0.55);
+    background:
+      radial-gradient(circle at 0% 0%, rgba(59, 130, 246, 0.28), transparent 55%),
+      radial-gradient(circle at 100% 100%, rgba(16, 185, 129, 0.16), transparent 55%),
+      var(--surface);
+    border: 1px solid rgba(59, 130, 246, 0.5);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 8px 22px rgba(0, 0, 0, 0.3);
     text-align: left;
+    transition: transform 110ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  .continue-hero:active {
+    transform: scale(0.98);
   }
 
   .hero-left { display: flex; align-items: center; gap: 14px; }
@@ -453,43 +652,90 @@
   }
 
   .game-card {
+    position: relative;
     background: linear-gradient(165deg, var(--surface-2) 0%, var(--surface) 100%);
     border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: 17px;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
-    transition: transform 100ms ease;
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 6px 18px rgba(0, 0, 0, 0.3);
+    transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, box-shadow 150ms ease;
   }
 
   .game-card.fam-roguelike {
-    border-color: rgba(168, 85, 247, 0.45);
-    background: linear-gradient(165deg, rgba(168, 85, 247, 0.18) 0%, var(--surface) 75%);
+    border-color: rgba(168, 85, 247, 0.44);
+    background:
+      radial-gradient(120% 85% at 0% 0%, rgba(168, 85, 247, 0.24) 0%, transparent 58%),
+      radial-gradient(90% 70% at 100% 100%, rgba(192, 132, 252, 0.1) 0%, transparent 60%),
+      linear-gradient(165deg, var(--surface-2) 0%, var(--surface) 100%);
   }
 
   .game-card.fam-arcade {
-    border-color: rgba(236, 72, 153, 0.35);
-    background: linear-gradient(165deg, rgba(236, 72, 153, 0.14) 0%, var(--surface) 75%);
+    border-color: rgba(236, 72, 153, 0.38);
+    background:
+      radial-gradient(120% 85% at 0% 0%, rgba(236, 72, 153, 0.22) 0%, transparent 56%),
+      radial-gradient(90% 75% at 100% 100%, rgba(244, 114, 182, 0.1) 0%, transparent 60%),
+      linear-gradient(165deg, var(--surface-2) 0%, var(--surface) 100%);
   }
 
   .game-card.fam-board {
-    border-color: rgba(245, 158, 11, 0.35);
-    background: linear-gradient(165deg, rgba(245, 158, 11, 0.12) 0%, var(--surface) 75%);
+    border-color: rgba(245, 158, 11, 0.38);
+    background:
+      radial-gradient(120% 85% at 0% 0%, rgba(245, 158, 11, 0.2) 0%, transparent 56%),
+      radial-gradient(90% 75% at 100% 100%, rgba(251, 191, 36, 0.09) 0%, transparent 60%),
+      linear-gradient(165deg, var(--surface-2) 0%, var(--surface) 100%);
   }
 
-  .game-card.fam-solitaire { border-color: rgba(16, 185, 129, 0.28); }
-  .game-card.fam-puzzle { border-color: rgba(56, 189, 248, 0.28); }
+  .game-card.fam-solitaire {
+    border-color: rgba(16, 185, 129, 0.36);
+    background:
+      radial-gradient(120% 85% at 0% 0%, rgba(16, 185, 129, 0.2) 0%, transparent 56%),
+      radial-gradient(90% 75% at 100% 100%, rgba(52, 211, 153, 0.09) 0%, transparent 60%),
+      linear-gradient(165deg, var(--surface-2) 0%, var(--surface) 100%);
+  }
+
+  .game-card.fam-puzzle {
+    border-color: rgba(56, 189, 248, 0.36);
+    background:
+      radial-gradient(120% 85% at 0% 0%, rgba(56, 189, 248, 0.2) 0%, transparent 56%),
+      radial-gradient(90% 75% at 100% 100%, rgba(125, 211, 252, 0.09) 0%, transparent 60%),
+      linear-gradient(165deg, var(--surface-2) 0%, var(--surface) 100%);
+  }
 
   .game-card.active {
     border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent-soft);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 0 0 1px var(--accent-soft),
+      0 6px 18px rgba(0, 0, 0, 0.32);
   }
 
-  .game-card:active { transform: scale(0.975); }
+  @media (hover: hover) {
+    .game-card:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.14),
+        0 10px 26px rgba(0, 0, 0, 0.42);
+    }
+    .game-card.fam-arcade:hover { border-color: rgba(236, 72, 153, 0.65); }
+    .game-card.fam-board:hover { border-color: rgba(245, 158, 11, 0.65); }
+    .game-card.fam-solitaire:hover { border-color: rgba(16, 185, 129, 0.65); }
+    .game-card.fam-puzzle:hover { border-color: rgba(56, 189, 248, 0.65); }
+    .game-card.fam-roguelike:hover { border-color: rgba(168, 85, 247, 0.72); }
+  }
+
+  .game-card:active {
+    transform: scale(0.97);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 3px 10px rgba(0, 0, 0, 0.28);
+  }
 
   .card-main {
-    padding: 12px 12px 10px;
+    padding: 12px 12px 11px;
     text-align: left;
     display: flex;
     flex-direction: column;
@@ -513,19 +759,20 @@
   .icon-badge {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: 11px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 19px;
     font-weight: 800;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 8px rgba(0, 0, 0, 0.22);
   }
 
   .icon-badge.roguelike { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.45); }
-  .icon-badge.arcade { background: rgba(236, 72, 153, 0.2); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.35); }
-  .icon-badge.board { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
-  .icon-badge.solitaire { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
-  .icon-badge.puzzle { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+  .icon-badge.arcade { background: rgba(236, 72, 153, 0.22); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.42); }
+  .icon-badge.board { background: rgba(245, 158, 11, 0.22); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.42); }
+  .icon-badge.solitaire { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.38); }
+  .icon-badge.puzzle { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.38); }
 
   .star-btn {
     font-size: 18px;
@@ -533,6 +780,11 @@
     color: var(--text-muted);
     padding: 2px 4px;
     opacity: 0.65;
+    transition: transform 100ms ease, opacity 120ms ease;
+  }
+
+  .star-btn:active {
+    transform: scale(0.85);
   }
 
   .star-btn.starred {
@@ -549,33 +801,62 @@
     color: var(--accent);
   }
 
-  .game-name { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
-  .game-tag { font-size: 12px; color: var(--text-muted); line-height: 1.3; }
+  .game-name { font-size: 15.5px; font-weight: 800; letter-spacing: -0.015em; }
+  .game-tag { font-size: 12px; color: var(--text-muted); line-height: 1.32; }
 
   .daily-chip {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
     padding: 7px 12px;
     font-size: 11px;
     font-weight: 700;
     color: var(--text-muted);
     text-align: right;
-    background: rgba(255, 255, 255, 0.02);
+    background: rgba(255, 255, 255, 0.03);
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .daily-chip:active {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
   }
 
   .rogue-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
-  .rogue-banner-card {
-    border-radius: 16px;
-    overflow: hidden;
-    border: 1.5px solid rgba(168, 85, 247, 0.42);
-    background: var(--surface-2);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
-    transition: transform 110ms ease, border-color 140ms ease;
+  @media (min-width: 520px), (orientation: landscape) {
+    .rogue-grid {
+      grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+    }
   }
+
+  .rogue-banner-card {
+    border-radius: 17px;
+    overflow: hidden;
+    border: 1.5px solid rgba(168, 85, 247, 0.46);
+    background: var(--surface-2);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 8px 22px rgba(0, 0, 0, 0.42);
+    transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  @media (hover: hover) {
+    .rogue-banner-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(192, 132, 252, 0.8);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.2),
+        0 12px 28px rgba(0, 0, 0, 0.52);
+    }
+
+    .rogue-banner-card:hover .banner-img {
+      transform: scale(1.04);
+    }
+  }
+
   .rogue-banner-card:active {
     transform: scale(0.97);
     border-color: #facc15;
@@ -602,12 +883,13 @@
     height: 100%;
     object-fit: cover;
     z-index: 0;
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .banner-scrim {
     position: absolute;
     inset: 0;
-    background: linear-gradient(180deg, rgba(6, 9, 20, 0.25) 0%, rgba(6, 9, 20, 0.55) 55%, rgba(6, 9, 20, 0.94) 100%);
+    background: linear-gradient(180deg, rgba(6, 9, 20, 0.22) 0%, rgba(6, 9, 20, 0.52) 50%, rgba(6, 9, 20, 0.94) 100%);
     z-index: 1;
   }
 
@@ -629,6 +911,7 @@
     border-radius: 999px;
     background: rgba(6, 9, 20, 0.62);
     backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -643,5 +926,34 @@
   .banner-bottom .game-tag {
     color: rgba(226, 232, 240, 0.88);
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    .home-header {
+      padding: 8px calc(14px + var(--safe-right)) 6px calc(14px + var(--safe-left));
+    }
+
+    .home-header h1 {
+      font-size: 19px;
+    }
+
+    .hdr-btn {
+      width: 34px;
+      height: 34px;
+      font-size: 15px;
+    }
+
+    .filter-bar {
+      padding-bottom: 7px;
+    }
+
+    .search-wrap {
+      padding-bottom: 7px;
+    }
+
+    .search-input {
+      height: 32px;
+      font-size: 13px;
+    }
   }
 </style>

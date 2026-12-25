@@ -115,6 +115,7 @@
             val === 1 && 'p1',
             val === 2 && 'p2',
             lastDropped === idx && 'dropped',
+            lastDropped === idx && val !== 0 && !isWin && 'last-move',
             isWin && 'win'
           ]}
         ></div>
@@ -229,6 +230,15 @@
     animation: dropIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
+  .disc.last-move {
+    box-shadow:
+      0 0 0 2px #0f172a,
+      0 0 0 4.5px #facc15,
+      0 0 16px rgba(250, 204, 21, 0.9),
+      inset 0 2px 4px rgba(255, 255, 255, 0.45);
+    animation: dropIn 200ms cubic-bezier(0.22, 1, 0.36, 1), lastGlow 1.8s ease-in-out 220ms infinite;
+  }
+
   .disc.win {
     box-shadow: 0 0 0 3px #ffffff, 0 0 18px rgba(255, 255, 255, 0.85);
   }
@@ -236,5 +246,22 @@
   @keyframes dropIn {
     0% { transform: translateY(-90px) scale(0.9); }
     100% { transform: translateY(0) scale(1); }
+  }
+
+  @keyframes lastGlow {
+    0%, 100% {
+      box-shadow:
+        0 0 0 2px #0f172a,
+        0 0 0 4.5px #facc15,
+        0 0 12px rgba(250, 204, 21, 0.7),
+        inset 0 2px 4px rgba(255, 255, 255, 0.45);
+    }
+    50% {
+      box-shadow:
+        0 0 0 2px #0f172a,
+        0 0 0 5px #fde047,
+        0 0 20px rgba(250, 204, 21, 1),
+        inset 0 2px 4px rgba(255, 255, 255, 0.45);
+    }
   }
 </style>

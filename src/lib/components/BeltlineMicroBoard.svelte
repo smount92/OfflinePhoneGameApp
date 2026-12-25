@@ -14,7 +14,6 @@
     applyOfflineProgress,
     buyTechUpgrade,
     createInitialFactory,
-    cycleAssemblerRecipe,
     deserializeFactory,
     getActiveMilestone,
     getItemSellValue,
@@ -24,6 +23,7 @@
     removeMachine,
     rotateDir,
     serializeFactory,
+    setAssemblerRecipe,
     stepFactory,
     type Dir,
     type FactoryState,
@@ -51,7 +51,8 @@
   let defaultRecipe = $state<RecipeId>('iron_gear');
   let simSpeed = $state<1 | 2>(1);
   let paused = $state(false);
-  let showModal = $state<'none' | 'tech' | 'milestones' | 'recipes'>('none');
+  let showModal = $state<'none' | 'tech' | 'milestones' | 'recipes' | 'pause'>('none');
+  let pickerCell = $state<{ x: number; y: number } | null>(null);
   let showResetConfirm = $state(false);
   let offlineBanner = $state<OfflineReport | null>(null);
   let toast = $state('');
@@ -121,6 +122,13 @@
     return MILESTONES.find((m) => m.id === hudActiveMilestoneId) ?? null;
   });
 
+  let pickerMachine = $derived.by(() => {
+    void hudVersion;
+    if (!pickerCell) return null;
+    const m = factory.grid[pickerCell.y]?.[pickerCell.x]?.machine ?? null;
+    return m && m.type === 'assembler' ? m : null;
+  });
+
   function showToast(msg: string) {
     toast = msg;
     if (toastTimer) clearTimeout(toastTimer);
@@ -177,6 +185,8 @@
     offlineBanner = null;
     launchBanner = false;
     showResetConfirm = false;
+    showModal = 'none';
+    pickerCell = null;
     paused = false;
     saveFactory();
     syncHud();
@@ -199,9 +209,52 @@
   }
 
   function handleTogglePause() {
-    paused = !paused;
+    if (paused) {
+      paused = false;
+      if (showModal === 'pause') showModal = 'none';
+      showResetConfirm = false;
+    } else {
+      paused = true;
+      pickerCell = null;
+      showResetConfirm = false;
+      showModal = 'pause';
+    }
     haptics.tap();
     sound.tap();
+  }
+
+  function handleResumeFromPause() {
+    paused = false;
+    showModal = 'none';
+    showResetConfirm = false;
+    haptics.tap();
+    sound.tap();
+  }
+
+  function handlePickRecipe(recipeId: RecipeId) {
+    if (!pickerCell) return;
+    const rec = setAssemblerRecipe(factory, pickerCell.x, pickerCell.y, recipeId);
+    if (rec) {
+      defaultRecipe = rec.id;
+      hudVersion += 1;
+      saveFactory();
+      haptics.tap();
+      sound.tap();
+      showToast(`⚙ ${rec.name} selected`);
+    }
+    pickerCell = null;
+  }
+
+  function handleRotatePickerAssembler() {
+    if (!pickerCell) return;
+    const m = factory.grid[pickerCell.y]?.[pickerCell.x]?.machine;
+    if (m && m.type === 'assembler') {
+      m.dir = rotateDir(m.dir, true);
+      hudVersion += 1;
+      saveFactory();
+      haptics.tap();
+      sound.tap();
+    }
   }
 
   function handleBuyTech(techId: TechId) {
@@ -307,15 +360,11 @@
       return;
     }
 
-    // Tapping an existing Assembler cycles its recipe (super ergonomic on touch!)
+    // Tapping an existing Assembler opens the crisp Recipe Picker modal
     if (isTap && cell.machine && cell.machine.type === 'assembler') {
-      const nextRecipe = cycleAssemblerRecipe(factory, x, y);
-      if (nextRecipe) {
-        defaultRecipe = nextRecipe.id;
-        haptics.tap();
-        sound.tap();
-        showToast(`⚙ ${nextRecipe.name}: ${nextRecipe.summary}`);
-      }
+      pickerCell = { x, y };
+      haptics.tap();
+      sound.tap();
       return;
     }
 
@@ -381,11 +430,23 @@
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    if (showModal !== 'none') {
-      if (e.key === 'Escape') showModal = 'none';
+    if (pickerCell) {
+      if (e.key === 'Escape') pickerCell = null;
       return;
     }
-    if (e.key === 'r' || e.key === 'R') {
+    if (showModal !== 'none') {
+      if (e.key === 'Escape') {
+        if (showModal === 'pause') {
+          handleResumeFromPause();
+        } else {
+          showModal = 'none';
+        }
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      handleTogglePause();
+    } else if (e.key === 'r' || e.key === 'R') {
       handleRotateTool();
     } else if (e.key === ' ') {
       e.preventDefault();
@@ -833,19 +894,21 @@
 
       // Corner hazard marks
       ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 2;
-      const m = 8;
+      ctx.lineWidth = 1.75;
+      const m = Math.max(5, Math.min(8, Math.floor(ts * 0.19)));
       ctx.strokeRect(hx + m, hy + m, hw - m * 2, hh - m * 2);
 
-      // Rocket icon + HUB label
-      ctx.font = `${Math.max(16, Math.floor(ts * 0.65))}px sans-serif`;
+      // Rocket icon + HUB label (crisp padding so text never crowds orange border)
+      ctx.font = `${Math.max(14, Math.floor(ts * 0.54))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('🚀', hx + hw / 2, hy + hh * 0.44);
+      ctx.fillText('🚀', hx + hw / 2, hy + hh * 0.4);
 
+      const hubInnerW = Math.max(24, hw - m * 2 - 8);
+      const hubFontSize = Math.max(7, Math.min(10, Math.floor(ts * 0.17)));
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = `800 ${Math.max(8, Math.floor(ts * 0.22))}px ui-sans-serif, system-ui, sans-serif`;
-      ctx.fillText('LAUNCH HUB', hx + hw / 2, hy + hh * 0.77);
+      ctx.font = `800 ${hubFontSize}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.fillText('LAUNCH HUB', hx + hw / 2, hy + hh * 0.72, hubInnerW);
       ctx.restore();
     }
 
@@ -1175,8 +1238,126 @@
     </aside>
   </div>
 
+  <!-- Pause Modal -->
+  {#if showModal === 'pause'}
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <div class="modal-backdrop" onclick={handleResumeFromPause}>
+      <div class="modal-panel pause-panel" onclick={(e) => e.stopPropagation()}>
+        <div class="pause-header">
+          <h3>⏸ Factory Paused</h3>
+          <div class="pause-stats">
+            <span>💰 ${hudCredits.toLocaleString()}</span>
+            <span>⚡ {hudItemsPerMin}/m</span>
+            <span>🏆 {hudCompletedCount}/8</span>
+          </div>
+        </div>
+        <div class="pause-menu">
+          <button class="pause-btn primary" onclick={handleResumeFromPause}>
+            ▶ Resume
+          </button>
+          <button
+            class="pause-btn"
+            onclick={() => {
+              showModal = 'tech';
+              haptics.tap();
+              sound.tap();
+            }}
+          >
+            ⚡ Tech & Goals
+          </button>
+          <button
+            class="pause-btn"
+            onclick={() => {
+              showModal = 'recipes';
+              haptics.tap();
+              sound.tap();
+            }}
+          >
+            📖 Guide
+          </button>
+          {#if !showResetConfirm}
+            <button
+              class="pause-btn danger"
+              onclick={() => {
+                showResetConfirm = true;
+                haptics.tap();
+              }}
+            >
+              ↻ Reset Factory
+            </button>
+          {:else}
+            <div class="pause-reset-confirm">
+              <span class="reset-warn">Wipe grid & progress?</span>
+              <div class="pause-reset-btns">
+                <button class="reset-confirm" onclick={handleResetFactory}>Confirm Reset</button>
+                <button class="reset-cancel" onclick={() => (showResetConfirm = false)}>Cancel</button>
+              </div>
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  <!-- Assembler Recipe Picker Modal -->
+  {#if pickerCell && pickerMachine}
+    {@const _v = hudVersion}
+    {@const activeRecipeId = pickerMachine.recipeId ?? 'iron_gear'}
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <div class="modal-backdrop" onclick={() => (pickerCell = null)}>
+      <div class="modal-panel picker-panel" onclick={(e) => e.stopPropagation()}>
+        <div class="picker-header">
+          <div class="picker-title">
+            <span>⚙ Assembler Recipe</span>
+            <span class="picker-dir">Out: {DIR_ARROWS[pickerMachine.dir]}</span>
+          </div>
+          <div class="picker-head-actions">
+            <button class="picker-rot-btn" onclick={handleRotatePickerAssembler} title="Rotate output">
+              ↻ Rotate
+            </button>
+            <button class="picker-close" onclick={() => (pickerCell = null)}>✕</button>
+          </div>
+        </div>
+
+        <div class="picker-list">
+          {#each RECIPE_ORDER as rid}
+            {@const rec = RECIPES[rid]}
+            {@const outItem = ITEMS[rec.output]}
+            {@const sellVal = getItemSellValue(factory, rec.output)}
+            {@const isCurrent = activeRecipeId === rid}
+            <button
+              class="picker-row"
+              class:active={isCurrent}
+              onclick={() => handlePickRecipe(rid)}
+            >
+              <div class="picker-row-main">
+                <div class="picker-row-name">
+                  <span class="picker-dot" style:background={outItem.color}></span>
+                  <strong>{rec.name}</strong>
+                  {#if isCurrent}
+                    <span class="picker-active-tag">ACTIVE</span>
+                  {/if}
+                </div>
+                <div class="picker-row-io">
+                  {#each Object.entries(rec.inputs) as [inId, qty], idx}
+                    {#if idx > 0} + {/if}{qty}× {ITEMS[inId as ItemId].name}
+                  {/each}
+                  → {rec.outputCount}× {outItem.name}
+                </div>
+              </div>
+              <div class="picker-row-val">
+                <strong>${sellVal}{rec.outputCount > 1 ? ' ea' : ''}</strong>
+                <span>{rec.craftTime}s</span>
+              </div>
+            </button>
+          {/each}
+        </div>
+      </div>
+    </div>
+  {/if}
+
   <!-- Tech / Milestones / Recipes Modal -->
-  {#if showModal !== 'none'}
+  {#if showModal === 'tech' || showModal === 'milestones' || showModal === 'recipes'}
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <div class="modal-backdrop" onclick={() => (showModal = 'none')}>
       <div class="modal-panel" onclick={(e) => e.stopPropagation()}>
@@ -1262,7 +1443,7 @@
               <div class="recipe-row"><span>Coal (C) → +50% Smelter Speed (12s) or Sell</span><strong>${getItemSellValue(factory, 'coal')}</strong></div>
             </div>
             <div class="guide-section">
-              <h4>⚙ Assembler (Tap placed Assembler to cycle)</h4>
+              <h4>⚙ Assembler (Tap placed Assembler to pick recipe)</h4>
               {#each RECIPE_ORDER as rid}
                 {@const rec = RECIPES[rid]}
                 <div class="recipe-row">
@@ -1633,35 +1814,76 @@
 
   /* Landscape Adaptive Layout: dock on right so 14x10 grid gets maximum height */
   @media (orientation: landscape) and (min-width: 640px) {
+    .hud-bar {
+      padding: 4px 8px;
+    }
+
     .workspace {
       flex-direction: row;
     }
 
     .tool-dock {
-      width: 196px;
+      width: 188px;
       border-top: none;
       border-left: 1px solid #1e293b;
-      padding: 8px;
+      padding: 5px 6px;
+      gap: 4px;
       justify-content: space-between;
+      overflow-y: auto;
     }
 
     .tool-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 6px;
+      gap: 4px;
     }
 
     .tool-btn {
-      padding: 8px 4px;
+      padding: 4px 3px;
+      gap: 0;
+      border-radius: 7px;
+    }
+
+    .tool-icon {
+      font-size: 0.88rem;
+      line-height: 1.05;
+    }
+
+    .tool-label {
+      font-size: 0.64rem;
+      line-height: 1.1;
+    }
+
+    .tool-cost {
+      font-size: 0.58rem;
+      line-height: 1.05;
     }
 
     .dock-actions {
-      grid-template-columns: 1fr;
-      gap: 6px;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+
+    .rotate-btn {
+      grid-column: 1 / -1;
+    }
+
+    .action-btn {
+      padding: 5px 6px;
+      font-size: 0.72rem;
+      border-radius: 7px;
+      gap: 4px;
+    }
+
+    .rot-arrow {
+      width: 17px;
+      height: 17px;
+      font-size: 0.76rem;
     }
 
     .tool-hint {
       white-space: normal;
-      line-height: 1.25;
+      font-size: 0.63rem;
+      line-height: 1.18;
       text-align: left;
     }
   }
@@ -1903,5 +2125,212 @@
   .reset-warn {
     font-size: 0.76rem;
     color: #fca5a5;
+  }
+
+  /* Pause Modal */
+  .pause-panel {
+    width: min(320px, 100%);
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .pause-header {
+    text-align: center;
+  }
+
+  .pause-header h3 {
+    margin: 0 0 6px;
+    font-size: 1.05rem;
+    color: #f8fafc;
+  }
+
+  .pause-stats {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #94a3b8;
+  }
+
+  .pause-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pause-btn {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #f8fafc;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.12s ease;
+  }
+
+  .pause-btn:active {
+    transform: scale(0.97);
+  }
+
+  .pause-btn.primary {
+    background: linear-gradient(135deg, #0284c7, #06b6d4);
+    border-color: #38bdf8;
+    color: #fff;
+  }
+
+  .pause-btn.danger {
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+  }
+
+  .pause-reset-confirm {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 10px;
+    background: rgba(127, 29, 29, 0.25);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+  }
+
+  .pause-reset-btns {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* Assembler Recipe Picker Modal */
+  .picker-panel {
+    width: min(400px, 100%);
+  }
+
+  .picker-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    background: #1e293b;
+    border-bottom: 1px solid #334155;
+  }
+
+  .picker-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 800;
+    font-size: 0.9rem;
+    color: #f8fafc;
+  }
+
+  .picker-dir {
+    font-size: 0.72rem;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+  }
+
+  .picker-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .picker-rot-btn,
+  .picker-close {
+    padding: 4px 8px;
+    border-radius: 7px;
+    border: 1px solid #475569;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .picker-list {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+  }
+
+  .picker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1.5px solid #334155;
+    background: #1e293b;
+    color: #e2e8f0;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+
+  .picker-row.active {
+    border-color: #22d3ee;
+    background: rgba(6, 182, 212, 0.16);
+  }
+
+  .picker-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .picker-row-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.84rem;
+  }
+
+  .picker-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .picker-active-tag {
+    font-size: 0.62rem;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 99px;
+    background: #06b6d4;
+    color: #04111f;
+  }
+
+  .picker-row-io {
+    font-size: 0.72rem;
+    color: #94a3b8;
+  }
+
+  .picker-row-val {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex-shrink: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  .picker-row-val strong {
+    font-size: 0.84rem;
+    color: #fde047;
+  }
+
+  .picker-row-val span {
+    font-size: 0.68rem;
+    color: #64748b;
   }
 </style>

@@ -56,11 +56,24 @@
     };
   }
 
+  interface FloatPop {
+    id: number;
+    text: string;
+    xPct: number;
+    yPct: number;
+    kind: 'normal' | 'clear' | 'combo';
+  }
+
   let grid = $state<(string | null)[]>(Array(N * N).fill(null));
   let tray = $state<(Piece | null)[]>([null, null, null]);
   let score = $state(0);
   let bestScore = $state(0);
   let comboBanner = $state<{ text: string; id: number } | null>(null);
+  let floatPops = $state<FloatPop[]>([]);
+  let popSeq = 0;
+  let placedCells = $state<Set<number>>(new Set());
+  let flashingCells = $state<Set<number>>(new Set());
+  let clearStreak = $state(0);
   let shaking = $state(false);
   let gameOver = $state(false);
   let gridEl: HTMLDivElement | undefined = $state();
@@ -105,6 +118,10 @@
     score = 0;
     gameOver = false;
     comboBanner = null;
+    floatPops = [];
+    placedCells = new Set();
+    flashingCells = new Set();
+    clearStreak = 0;
   }
 
   // Compute preview cells & lines that WOULD clear if dropped at hoverR/hoverC
@@ -196,8 +213,19 @@
     }
 
     const next = grid.slice();
+    const newlyPlaced = new Set<number>();
+    let sumR = 0;
+    let sumC = 0;
+    const baseR = d.hoverR;
+    const baseC = d.hoverC;
     for (const [dr, dc] of d.piece.cells) {
-      next[(d.hoverR + dr) * N + (d.hoverC + dc)] = d.piece.color;
+      const cellR = baseR + dr;
+      const cellC = baseC + dc;
+      const idx = cellR * N + cellC;
+      next[idx] = d.piece.color;
+      newlyPlaced.add(idx);
+      sumR += cellR;
+      sumC += cellC;
     }
 
     // Check full rows and columns
@@ -215,23 +243,65 @@
     }
 
     const linesCleared = fullRows.length + fullCols.length;
-    for (const r of fullRows) for (let c = 0; c < N; c++) next[r * N + c] = null;
-    for (const c of fullCols) for (let r = 0; r < N; r++) next[r * N + c] = null;
+    const clearedSet = new Set<number>();
+    for (const r of fullRows) for (let c = 0; c < N; c++) {
+      next[r * N + c] = null;
+      clearedSet.add(r * N + c);
+    }
+    for (const c of fullCols) for (let r = 0; r < N; r++) {
+      next[r * N + c] = null;
+      clearedSet.add(r * N + c);
+    }
 
     grid = next;
-    const gained = d.piece.cells.length * 5 + linesCleared * linesCleared * 40;
+    const streakBonus = linesCleared > 0 ? clearStreak * 20 : 0;
+    const gained = d.piece.cells.length * 5 + linesCleared * linesCleared * 40 + streakBonus;
     score += gained;
 
+    // Pop animation for placed cells that weren't immediately cleared
+    const keptPlaced = new Set([...newlyPlaced].filter((i) => !clearedSet.has(i)));
+    placedCells = keptPlaced;
+    setTimeout(() => {
+      if (placedCells === keptPlaced) placedCells = new Set();
+    }, 220);
+
+    const dropX = ((sumC / d.piece.cells.length + 0.5) / N) * 100;
+    const dropY = ((sumR / d.piece.cells.length + 0.5) / N) * 100;
+    const popId = ++popSeq;
+    const newPop: FloatPop = {
+      id: popId,
+      text: `+${gained}`,
+      xPct: Math.max(14, Math.min(86, dropX)),
+      yPct: Math.max(14, Math.min(86, dropY)),
+      kind: linesCleared >= 2 ? 'combo' : linesCleared === 1 ? 'clear' : 'normal'
+    };
+    floatPops = [...floatPops.slice(-8), newPop];
+    setTimeout(() => {
+      floatPops = floatPops.filter((p) => p.id !== popId);
+    }, 780);
+
     if (linesCleared > 0) {
+      clearStreak++;
+      flashingCells = clearedSet;
+      setTimeout(() => {
+        if (flashingCells === clearedSet) flashingCells = new Set();
+      }, 360);
       haptics.win();
       sound.chime();
       shaking = true;
       setTimeout(() => (shaking = false), 200);
+      const comboMult = Math.max(linesCleared, clearStreak);
       comboBanner = {
-        text: linesCleared > 1 ? `COMBO ×${linesCleared}! +${gained}` : `CLEAR! +${gained}`,
+        text:
+          linesCleared > 1
+            ? `COMBO ×${linesCleared}! +${gained}`
+            : clearStreak > 1
+              ? `COMBO ×${comboMult}! +${gained}`
+              : `LINE CLEAR! +${gained}`,
         id: Date.now()
       };
     } else {
+      clearStreak = 0;
       haptics.drop();
       sound.tap();
     }
@@ -292,10 +362,31 @@
       {#each grid as color, idx (idx)}
         {@const isGhost = previewInfo.ghost.has(idx)}
         {@const isClear = previewInfo.willClear.has(idx)}
+        {@const isPlaced = placedCells.has(idx)}
+        {@const isFlashing = flashingCells.has(idx)}
         <div
-          class={['b-cell', color && 'filled', isGhost && 'ghost', isClear && 'will-clear']}
+          class={[
+            'b-cell',
+            color && 'filled',
+            isGhost && 'ghost',
+            isClear && 'will-clear',
+            isPlaced && 'just-placed',
+            isFlashing && 'clear-flash'
+          ]}
           style:background={color ?? (isGhost ? dragging?.piece.color : undefined)}
         ></div>
+      {/each}
+    </div>
+
+    <div class="float-layer" aria-hidden="true">
+      {#each floatPops as pop (pop.id)}
+        <div
+          class={['float-pop', pop.kind]}
+          style:left={`${pop.xPct}%`}
+          style:top={`${pop.yPct}%`}
+        >
+          {pop.text}
+        </div>
       {/each}
     </div>
 
@@ -445,6 +536,75 @@
 
   .b-cell.will-clear {
     box-shadow: 0 0 14px rgba(250, 204, 21, 0.85), inset 0 0 0 2px #facc15;
+  }
+
+  .b-cell.just-placed {
+    animation: blockPop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .b-cell.clear-flash {
+    animation: clearFlash 350ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes blockPop {
+    0% { transform: scale(0.76); filter: brightness(1.3); }
+    60% { transform: scale(1.08); }
+    100% { transform: scale(1); filter: brightness(1); }
+  }
+
+  @keyframes clearFlash {
+    0% {
+      background: #fef08a;
+      transform: scale(1.12);
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.95);
+    }
+    55% {
+      background: #facc15;
+      transform: scale(0.95);
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.5);
+    }
+    100% {
+      background: var(--surface-2);
+      transform: scale(1);
+      box-shadow: none;
+    }
+  }
+
+  .float-layer {
+    position: absolute;
+    inset: 8px;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 5;
+  }
+
+  .float-pop {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    font-size: 16px;
+    font-weight: 900;
+    color: #f8fafc;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+    animation: popRise 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    white-space: nowrap;
+  }
+
+  .float-pop.clear {
+    font-size: 20px;
+    color: #fde047;
+    text-shadow: 0 2px 12px rgba(250, 204, 21, 0.6), 0 2px 6px rgba(0, 0, 0, 0.85);
+  }
+
+  .float-pop.combo {
+    font-size: 23px;
+    color: #f472b6;
+    text-shadow: 0 2px 14px rgba(236, 72, 153, 0.7), 0 2px 6px rgba(0, 0, 0, 0.85);
+  }
+
+  @keyframes popRise {
+    0% { opacity: 0; transform: translate(-50%, -20%) scale(0.7); }
+    20% { opacity: 1; transform: translate(-50%, -55%) scale(1.12); }
+    100% { opacity: 0; transform: translate(-50%, -135%) scale(0.96); }
   }
 
   .combo-banner {
